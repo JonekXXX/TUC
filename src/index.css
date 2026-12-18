@@ -1,0 +1,136 @@
+@import "tailwindcss";
+
+@layer base {
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  }
+}
+
+@keyframes short-pulse {
+  0%, 100% {
+    stroke-opacity: 1;
+    filter: drop-shadow(0 0 4px rgba(239, 68, 68, 0.95));
+  }
+  50% {
+    stroke-opacity: 0.45;
+    filter: drop-shadow(0 0 10px rgba(239, 68, 68, 1));
+  }
+}
+
+.wire-short-pulse {
+  animation: short-pulse 0.75s ease-in-out infinite;
+}
+
+.sl1-panel-surface {
+  background: linear-gradient(180deg, #e1e2dd 0%, #dadbd5 55%, #d3d4ce 100%);
+}
+
+.sl1-chassis-metal {
+  background: linear-gradient(180deg, #74726e 0%, #585652 50%, #4b4946 100%);
+}
+
+@keyframes pusheen-breathe {
+  0%, 100% {
+    transform: translateY(0px) scaleY(1);
+  }
+  50% {
+    transform: translateY(2px) scaleY(0.975) scaleX(1.015);
+  }
+}
+
+@keyframes pusheen-tail {
+  0%, 100% {
+    transform: rotate(-7deg);
+  }
+  50% {
+    transform: rotate(9deg);
+  }
+}
+
+@keyframes pusheen-bounce {
+  0%, 100% {
+    transform: translateY(0px) scale(1);
+  }
+  35% {
+    transform: translateY(-10px) scale(1.03, 0.97);
+  }
+  70% {
+    transform: translateY(2px) scale(0.98, 1.02);
+  }
+}
+
+@keyframes pusheen-shake {
+  0%, 100% {
+    transform: translateX(0px) rotate(0deg);
+  }
+  25% {
+    transform: translateX(-3px) rotate(-1.5deg);
+  }
+  75% {
+    transform: translateX(3px) rotate(1.5deg);
+  }
+}
+
+@keyframes pusheen-float-up {
+  0% {
+    opacity: 0;
+    transform: translateY(6px) scale(0.7);
+  }
+  25% {
+    opacity: 1;
+    transform: translateY(-4px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-26px) scale(1.1);
+  }
+}
+
+@keyframes pusheen-blink {
+  0%, 92%, 100% {
+    transform: scaleY(1);
+  }
+  96% {
+    transform: scaleY(0.08);
+  }
+}
+
+.pusheen-breathe {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: pusheen-breathe 2.6s ease-in-out infinite;
+}
+
+.pusheen-tail {
+  transform-box: fill-box;
+  transform-origin: 15% 75%;
+  animation: pusheen-tail 2.1s ease-in-out infinite;
+}
+
+.pusheen-bounce {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: pusheen-bounce 0.55s ease-in-out infinite;
+}
+
+.pusheen-shake {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: pusheen-shake 0.22s linear infinite;
+}
+
+.pusheen-float {
+  animation: pusheen-float-up 1.4s ease-out forwards;
+}
+
+.pusheen-blink {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pusheen-blink 4s ease-in-out infinite;
+}
