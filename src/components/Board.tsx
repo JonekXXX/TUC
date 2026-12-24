@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { MODULE_SPECS, parseJackId } from '../engine/moduleSpecs.ts';
 import type {
+  AuxiliaryPanelControls,
   JackId,
   Module01Controls,
   NetValue,
@@ -26,11 +27,11 @@ export interface BoardHandle {
 
 export interface BoardProps {
   slots: SlotDefinition[];
-  stationNumber: string;
   wires: Wire[];
   snapshot: SimulationSnapshot;
   wireToNet: Record<string, string>;
   controls: Module01Controls;
+  auxControls?: AuxiliaryPanelControls;
   activeWireColor: WireColorId;
   wireOpacity: number;
   deleteMode: boolean;
@@ -39,6 +40,8 @@ export interface BoardProps {
   onToggleSwitch: (switchId: string) => void;
   onSetButton: (buttonId: string, pressed: boolean) => void;
   onToggleClock: () => void;
+  onToggleDisplayBl?: (slotId: string, section: 'seg' | 'mat') => void;
+  onToggleIndGhMode?: (slotId: string) => void;
   onAddWire: (fromJackId: JackId, toJackId: JackId) => void;
   onDeleteWire: (wireId: string) => void;
 }
@@ -49,11 +52,11 @@ const FEET_HEIGHT = 36;
 export const Board = React.forwardRef<BoardHandle, BoardProps>(function Board(
   {
     slots,
-    stationNumber,
     wires,
     snapshot,
     wireToNet,
     controls,
+    auxControls,
     activeWireColor,
     wireOpacity,
     deleteMode,
@@ -62,6 +65,8 @@ export const Board = React.forwardRef<BoardHandle, BoardProps>(function Board(
     onToggleSwitch,
     onSetButton,
     onToggleClock,
+    onToggleDisplayBl,
+    onToggleIndGhMode,
     onAddWire,
     onDeleteWire,
   },
@@ -564,7 +569,7 @@ export const Board = React.forwardRef<BoardHandle, BoardProps>(function Board(
               height={PANEL_HEIGHT}
               viewBox={`0 0 ${layout.leftPanelWidth} ${PANEL_HEIGHT}`}
               className="block select-none"
-              aria-label={`Tabliczka stanowiska ${stationNumber}`}
+              aria-label="Tabliczka stanowiska 3"
             >
               <rect
                 x={0}
@@ -581,22 +586,20 @@ export const Board = React.forwardRef<BoardHandle, BoardProps>(function Board(
                 stroke="#71717a"
                 strokeWidth={1}
               />
-              {stationNumber.trim() !== '' && (
-                <g>
-                  <rect x={0} y={0} width={54} height={54} fill="#10367a" />
-                  <text
-                    x={27}
-                    y={39}
-                    textAnchor="middle"
-                    fill="#ffffff"
-                    fontSize={38}
-                    fontWeight={700}
-                    fontFamily="Inter, system-ui, sans-serif"
-                  >
-                    {stationNumber.trim()}
-                  </text>
-                </g>
-              )}
+              <g>
+                <rect x={0} y={0} width={54} height={54} fill="#10367a" />
+                <text
+                  x={27}
+                  y={39}
+                  textAnchor="middle"
+                  fill="#ffffff"
+                  fontSize={38}
+                  fontWeight={700}
+                  fontFamily="Inter, system-ui, sans-serif"
+                >
+                  3
+                </text>
+              </g>
             </svg>
           </div>
 
@@ -615,9 +618,12 @@ export const Board = React.forwardRef<BoardHandle, BoardProps>(function Board(
               <ModuleRenderer
                 slot={rect.slot}
                 controls={controls}
+                auxControls={auxControls}
                 onToggleSwitch={onToggleSwitch}
                 onSetButton={onSetButton}
                 onToggleClock={onToggleClock}
+                onToggleDisplayBl={onToggleDisplayBl}
+                onToggleIndGhMode={onToggleIndGhMode}
                 ctx={{
                   slotId: rect.slot.slotId,
                   snapshot,

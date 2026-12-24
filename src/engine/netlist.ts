@@ -1,5 +1,4 @@
-import { makePinKey, parseJackId } from './moduleSpecs.ts';
-import { MODULE_SPECS } from './moduleSpecs.ts';
+import { MODULE_SPECS, makePinKey, parseJackId } from './moduleSpecs.ts';
 import type { PinKey, SlotDefinition, Wire } from './types.ts';
 
 export interface NetlistNet {
@@ -10,7 +9,6 @@ export interface NetlistNet {
 
 export interface NetlistGraph {
   nets: NetlistNet[];
-  netsById: Record<string, NetlistNet>;
   pinToNet: Record<PinKey, string>;
   wireToNet: Record<string, string>;
 }
@@ -112,7 +110,6 @@ export function buildNetlist(slots: SlotDefinition[], wires: Wire[]): NetlistGra
   }
 
   const nets: NetlistNet[] = [];
-  const netsById: Record<string, NetlistNet> = {};
   const pinToNet: Record<PinKey, string> = {};
   const wireToNet: Record<string, string> = {};
 
@@ -122,7 +119,6 @@ export function buildNetlist(slots: SlotDefinition[], wires: Wire[]): NetlistGra
     const wireIds = rootToWires.get(root) ?? [];
     const net: NetlistNet = { netId, pinKeys: pins, wireIds };
     nets.push(net);
-    netsById[netId] = net;
     for (const p of pins) {
       pinToNet[p] = netId;
     }
@@ -131,5 +127,5 @@ export function buildNetlist(slots: SlotDefinition[], wires: Wire[]): NetlistGra
     }
   }
 
-  return { nets, netsById, pinToNet, wireToNet };
+  return { nets, pinToNet, wireToNet };
 }

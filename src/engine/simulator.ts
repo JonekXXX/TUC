@@ -218,13 +218,13 @@ export function stepSimulation(
             combChanged = evalNandModule(slot.slotId, readPin, setOut) || combChanged;
             break;
           case '03':
-            combChanged = evalNorModule(slot.slotId, readPin, setOut) || combChanged;
+            combChanged = evalOrModule(slot.slotId, readPin, setOut) || combChanged;
             break;
           case '04':
-            combChanged = evalNand4Module(slot.slotId, readPin, setOut) || combChanged;
+            combChanged = evalNand8Module(slot.slotId, readPin, setOut) || combChanged;
             break;
           case '05':
-            combChanged = evalNor4Module(slot.slotId, readPin, setOut) || combChanged;
+            combChanged = evalNor8Module(slot.slotId, readPin, setOut) || combChanged;
             break;
           case '06':
             combChanged = evalXorModule(slot.slotId, readPin, setOut) || combChanged;
@@ -414,7 +414,7 @@ export function stepSimulation(
       } else if (evalRes.hasDriver) {
         pinValues[pk] = evalRes.value;
       } else {
-        // Floating net: resolve per-pin floating default (1 for TTL inputs, 0 for module 16 indicators)
+        // Floating net: resolve per-pin floating default (1 for TTL inputs including module 16 indicators)
         pinValues[pk] = pinFloatingDefault.get(pk) ?? 1;
       }
     }
@@ -478,30 +478,6 @@ function evalNandModule(slotId: string, readPin: ReadPinFn, setOut: SetOutFn): b
   }
   for (let g = 5; g <= 6; g++) {
     const out: Bit =
-      readPin(slotId, `G${g}_A`) & readPin(slotId, `G${g}_B`) & readPin(slotId, `G${g}_C`) ? 0 : 1;
-    changed = setOut(slotId, `G${g}_Y`, out) || changed;
-  }
-  return changed;
-}
-
-function evalNorModule(slotId: string, readPin: ReadPinFn, setOut: SetOutFn): boolean {
-  let changed = false;
-  for (let g = 1; g <= 4; g++) {
-    const out: Bit = readPin(slotId, `G${g}_A`) | readPin(slotId, `G${g}_B`) ? 0 : 1;
-    changed = setOut(slotId, `G${g}_Y`, out) || changed;
-  }
-  for (let g = 5; g <= 6; g++) {
-    const out: Bit =
-      readPin(slotId, `G${g}_A`) | readPin(slotId, `G${g}_B`) | readPin(slotId, `G${g}_C`) ? 0 : 1;
-    changed = setOut(slotId, `G${g}_Y`, out) || changed;
-  }
-  return changed;
-}
-
-function evalNand4Module(slotId: string, readPin: ReadPinFn, setOut: SetOutFn): boolean {
-  let changed = false;
-  for (let g = 1; g <= 2; g++) {
-    const out: Bit =
       readPin(slotId, `G${g}_A`) &
       readPin(slotId, `G${g}_B`) &
       readPin(slotId, `G${g}_C`) &
@@ -513,16 +489,47 @@ function evalNand4Module(slotId: string, readPin: ReadPinFn, setOut: SetOutFn): 
   return changed;
 }
 
-function evalNor4Module(slotId: string, readPin: ReadPinFn, setOut: SetOutFn): boolean {
+function evalOrModule(slotId: string, readPin: ReadPinFn, setOut: SetOutFn): boolean {
+  let changed = false;
+  for (let g = 1; g <= 4; g++) {
+    const out: Bit = readPin(slotId, `G${g}_A`) | readPin(slotId, `G${g}_B`) ? 1 : 0;
+    changed = setOut(slotId, `G${g}_Y`, out) || changed;
+  }
+  for (let g = 5; g <= 6; g++) {
+    const out: Bit =
+      readPin(slotId, `G${g}_A`) | readPin(slotId, `G${g}_B`) | readPin(slotId, `G${g}_C`) ? 1 : 0;
+    changed = setOut(slotId, `G${g}_Y`, out) || changed;
+  }
+  return changed;
+}
+
+function evalNand8Module(slotId: string, readPin: ReadPinFn, setOut: SetOutFn): boolean {
   let changed = false;
   for (let g = 1; g <= 2; g++) {
-    const out: Bit =
-      readPin(slotId, `G${g}_A`) |
-      readPin(slotId, `G${g}_B`) |
-      readPin(slotId, `G${g}_C`) |
-      readPin(slotId, `G${g}_D`)
-        ? 0
-        : 1;
+    let allOne = true;
+    for (let i = 0; i < 8; i++) {
+      if (readPin(slotId, `G${g}_I${i}`) === 0) {
+        allOne = false;
+        break;
+      }
+    }
+    const out: Bit = allOne ? 0 : 1;
+    changed = setOut(slotId, `G${g}_Y`, out) || changed;
+  }
+  return changed;
+}
+
+function evalNor8Module(slotId: string, readPin: ReadPinFn, setOut: SetOutFn): boolean {
+  let changed = false;
+  for (let g = 1; g <= 2; g++) {
+    let anyOne = false;
+    for (let i = 0; i < 8; i++) {
+      if (readPin(slotId, `G${g}_I${i}`) === 1) {
+        anyOne = true;
+        break;
+      }
+    }
+    const out: Bit = anyOne ? 0 : 1;
     changed = setOut(slotId, `G${g}_Y`, out) || changed;
   }
   return changed;
@@ -530,7 +537,13 @@ function evalNor4Module(slotId: string, readPin: ReadPinFn, setOut: SetOutFn): b
 
 function evalXorModule(slotId: string, readPin: ReadPinFn, setOut: SetOutFn): boolean {
   let changed = false;
-  for (let g = 1; g <= 6; g++) {
+  // Physical SL-1 Module 06: G1..G4 are XNOR (with negation bubble), G5..G8 are XOR
+  for (let g = 1; g <= 4; g++) {
+    const xorVal = readPin(slotId, `G${g}_A`) ^ readPin(slotId, `G${g}_B`);
+    const out = (xorVal ? 0 : 1) as Bit;
+    changed = setOut(slotId, `G${g}_Y`, out) || changed;
+  }
+  for (let g = 5; g <= 8; g++) {
     const out = (readPin(slotId, `G${g}_A`) ^ readPin(slotId, `G${g}_B`)) as Bit;
     changed = setOut(slotId, `G${g}_Y`, out) || changed;
   }

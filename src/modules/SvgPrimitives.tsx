@@ -242,6 +242,10 @@ export function LedDot({
   );
 }
 
+export function resolveLedColor(val: NetValue): 'red' | 'green' {
+  return val === 1 || val === 'SHORT' ? 'red' : 'green';
+}
+
 /**
  * Renders all banana sockets and LEDs for a module directly from `getModuleLocalGeometry`,
  * guaranteeing 100% alignment between rendered sockets, LEDs, and wire endpoints.
@@ -289,18 +293,18 @@ export function ModuleJacksAndLeds({
         );
       })}
 
-      {/* LEDs */}
+      {/* Bi-color SL-1 LEDs: logic 0 = green, logic 1 (or SHORT) = red across all modules */}
       {geo.leds.map((led) => {
         const pk: PinKey = makePinKey(ctx.slotId, led.pinId);
         const val: NetValue = ctx.snapshot.pinValues[pk] ?? 0;
-        const lit = val === 1 || val === 'SHORT';
+        const color = resolveLedColor(val);
         return (
           <LedDot
             key={`led-${led.pinId}`}
             x={led.x}
             y={led.y}
-            lit={lit}
-            color={led.color}
+            lit
+            color={color}
             radius={led.radius ?? 3.0}
             shape={led.shape ?? 'circle'}
           />

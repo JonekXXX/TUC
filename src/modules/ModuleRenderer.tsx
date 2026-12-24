@@ -1,4 +1,8 @@
-import type { Module01Controls, SlotDefinition } from '../engine/types.ts';
+import type {
+  AuxiliaryPanelControls,
+  Module01Controls,
+  SlotDefinition,
+} from '../engine/types.ts';
 import { Module15Panel, Module16Panel } from './DisplayAndPowerPanels.tsx';
 import { FlipFlopPanel } from './FlipFlopPanels.tsx';
 import { LogicGatePanel } from './LogicGatePanels.tsx';
@@ -10,18 +14,24 @@ export interface ModuleRendererProps {
   slot: SlotDefinition;
   ctx: ModuleInteractionContext;
   controls: Module01Controls;
+  auxControls?: AuxiliaryPanelControls;
   onToggleSwitch: (switchId: string) => void;
   onSetButton: (buttonId: string, pressed: boolean) => void;
   onToggleClock: () => void;
+  onToggleDisplayBl?: (slotId: string, section: 'seg' | 'mat') => void;
+  onToggleIndGhMode?: (slotId: string) => void;
 }
 
 export function ModuleRenderer({
   slot,
   ctx,
   controls,
+  auxControls,
   onToggleSwitch,
   onSetButton,
   onToggleClock,
+  onToggleDisplayBl,
+  onToggleIndGhMode,
 }: ModuleRendererProps) {
   switch (slot.moduleCode) {
     case '01':
@@ -51,8 +61,20 @@ export function ModuleRenderer({
     case '14':
       return <MsiPanel code={slot.moduleCode} ctx={ctx} />;
     case '15':
-      return <Module15Panel ctx={ctx} />;
+      return (
+        <Module15Panel
+          ctx={ctx}
+          switches={auxControls?.module15[slot.slotId]}
+          onToggleBl={(section) => onToggleDisplayBl?.(slot.slotId, section)}
+        />
+      );
     case '16':
-      return <Module16Panel ctx={ctx} />;
+      return (
+        <Module16Panel
+          ctx={ctx}
+          switches={auxControls?.module16[slot.slotId]}
+          onToggleGhMode={() => onToggleIndGhMode?.(slot.slotId)}
+        />
+      );
   }
 }

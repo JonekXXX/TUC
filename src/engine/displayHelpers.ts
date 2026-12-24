@@ -1,4 +1,4 @@
-import type { Bit } from './types.ts';
+import type { Bit, NetValue } from './types.ts';
 
 /**
  * 7-segment display bitmask for hex digits 0..F.
@@ -66,4 +66,13 @@ export function decodeKarnaughMatrix(a: Bit, b: Bit, c: Bit, d: Bit): {
     colLabel: GRAY_CODE_2BIT[col],
     rowLabel: GRAY_CODE_2BIT[row],
   };
+}
+
+/**
+ * Resolves Module 15 display/matrix blanking (BL) enable state:
+ * when switch is in "1 •" position (alwaysOn=true), the section stays lit;
+ * when switched to the external "⎍" jack (alwaysOn=false), it is active only at logic 1.
+ */
+export function isModule15SectionActive(alwaysOn: boolean, blValue: NetValue | undefined): boolean {
+  return alwaysOn || blValue === 1;
 }

@@ -2,9 +2,10 @@ import {
   GRAY_CODE_2BIT,
   decodeKarnaughMatrix,
   decodeSevenSegment,
+  isModule15SectionActive,
 } from '../engine/displayHelpers.ts';
 import { makePinKey } from '../engine/moduleSpecs.ts';
-import type { Bit } from '../engine/types.ts';
+import type { Bit, Module15SwitchState, Module16SwitchState } from '../engine/types.ts';
 import {
   LedDot,
   ModuleJacksAndLeds,
@@ -18,30 +19,6 @@ import {
 function readBit(ctx: ModuleInteractionContext, pinId: string): Bit {
   const val = ctx.snapshot.pinValues[makePinKey(ctx.slotId, pinId)];
   return val === 1 ? 1 : 0;
-}
-
-/** Small red pulse + 1 dot + switch contact pictogram seen on physical SL-1 modules 15 & 16 */
-function PulseSwitchPictogram({ x, y }: { x: number; y: number }) {
-  return (
-    <g transform={`translate(${x}, ${y})`} pointerEvents="none">
-      {/* Red square pulse icon */}
-      <polyline
-        points="0,7 4,7 4,1 10,1 10,7 14,7"
-        fill="none"
-        stroke="#dc2626"
-        strokeWidth={1.2}
-      />
-      {/* Switch / contact pictogram */}
-      <line x1={18} y1={7} x2={22} y2={7} stroke="#1f1f1d" strokeWidth={1.0} />
-      <line x1={22} y1={7} x2={27} y2={2} stroke="#1f1f1d" strokeWidth={1.1} />
-      <line x1={28} y1={7} x2={32} y2={7} stroke="#1f1f1d" strokeWidth={1.0} />
-      {/* Tiny 1 • dot */}
-      <text x={15} y={17} fontSize={6.5} fontWeight={700} fill="#1f1f1d">
-        1
-      </text>
-      <circle cx={23} cy={14.8} r={1.6} fill="#dc2626" />
-    </g>
-  );
 }
 
 /** Static flat dark-green legend '8' printed on the Module 15 panel showing segments a..g */
@@ -114,183 +91,312 @@ function SevenSegmentDisplay({
   );
 }
 
-export function Module15Panel({ ctx }: { ctx: ModuleInteractionContext }) {
+/** Small clickable slide switch for Module 15 BL/strobe selection ("1 •" vs external jack "⎍") */
+function MiniBlToggleSwitch({
+  x,
+  y,
+  alwaysOn,
+  ariaLabel,
+  onToggle,
+}: {
+  x: number;
+  y: number;
+  alwaysOn: boolean;
+  ariaLabel: string;
+  onToggle?: () => void;
+}) {
+  return (
+    <g
+      role="switch"
+      aria-checked={alwaysOn}
+      aria-label={ariaLabel}
+      tabIndex={0}
+      className="cursor-pointer focus:outline-none"
+      onClick={(e) => {
+        e.stopPropagation();
+        onToggle?.();
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          e.stopPropagation();
+          onToggle?.();
+        }
+      }}
+    >
+      {/* Top fixed "1 •" marker */}
+      <text x={x + 12} y={y - 2} fontSize={6.4} fontWeight={700} fill="#1f1f1d" pointerEvents="none">
+        1
+      </text>
+      <circle cx={x + 19} cy={y - 4.2} r={1.6} fill="#dc2626" pointerEvents="none" />
+      {/* Switch housing */}
+      <rect x={x} y={y} width={11} height={19} rx={2} fill="#1f211f" stroke="#0d0e0d" strokeWidth={0.8} />
+      <rect
+        x={x + 1.5}
+        y={alwaysOn ? y + 1.5 : y + 9.5}
+        width={8}
+        height={8}
+        rx={1}
+        fill={alwaysOn ? '#dc2626' : '#d4d4d8'}
+        stroke="#111110"
+        strokeWidth={0.6}
+      />
+    </g>
+  );
+}
+
+/** Tiny red square-pulse symbol drawn above Module 15 BL jacks and beside Module 16 G/H */
+function PulseIcon({ x, y }: { x: number; y: number }) {
+  return (
+    <polyline
+      transform={`translate(${x}, ${y})`}
+      points="0,6 4,6 4,0 10,0 10,6 14,6"
+      fill="none"
+      stroke="#dc2626"
+      strokeWidth={1.25}
+      pointerEvents="none"
+    />
+  );
+}
+
+export function Module15Panel({
+  ctx,
+  switches = { segAlwaysOn: true, matAlwaysOn: true },
+  onToggleBl,
+}: {
+  ctx: ModuleInteractionContext;
+  switches?: Module15SwitchState;
+  onToggleBl?: (section: 'seg' | 'mat') => void;
+}) {
   const segA = readBit(ctx, 'SEG_A');
   const segB = readBit(ctx, 'SEG_B');
   const segC = readBit(ctx, 'SEG_C');
   const segD = readBit(ctx, 'SEG_D');
+  const segBlVal = ctx.snapshot.pinValues[makePinKey(ctx.slotId, 'SEG_BL')];
+  const segActive = isModule15SectionActive(switches.segAlwaysOn, segBlVal);
   const decoded7Seg = decodeSevenSegment(segA, segB, segC, segD);
+  const visibleSegments: [boolean, boolean, boolean, boolean, boolean, boolean, boolean] = segActive
+    ? decoded7Seg.segments
+    : [false, false, false, false, false, false, false];
 
   const matA = readBit(ctx, 'MAT_A');
   const matB = readBit(ctx, 'MAT_B');
   const matC = readBit(ctx, 'MAT_C');
   const matD = readBit(ctx, 'MAT_D');
+  const matBlVal = ctx.snapshot.pinValues[makePinKey(ctx.slotId, 'MAT_BL')];
+  const matActive = isModule15SectionActive(switches.matAlwaysOn, matBlVal);
   const matrixPos = decodeKarnaughMatrix(matA, matB, matC, matD);
 
   const cellW = 19;
   const cellH = 19;
-  const gridX = 68;
-  const gridY = 266;
+  const gridX = 72;
+  const gridY = 272;
   const segLetters = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
 
   return (
     <ModulePanelShell code="15">
       {/* Upper section: 7-segment decoder */}
-      <g pointerEvents="none">
-        {/* Pulse + contact icon above input A */}
-        <PulseSwitchPictogram x={16} y={48} />
+      <g>
+        {/* Pulse icon & trace from BL jack through mode switch to top of decoder */}
+        <PulseIcon x={15} y={34} />
+        <polyline
+          points="22,50 42,50"
+          fill="none"
+          stroke={SL1_STROKE}
+          strokeWidth={1.0}
+          pointerEvents="none"
+        />
+        <polyline
+          points="53,55 79,55 79,74"
+          fill="none"
+          stroke={SL1_STROKE}
+          strokeWidth={1.05}
+          pointerEvents="none"
+        />
+        <MiniBlToggleSwitch
+          x={42}
+          y={45}
+          alwaysOn={switches.segAlwaysOn}
+          ariaLabel="Przełącznik wygaszania dekodera 7-segm. (1 / gniazdo)"
+          onToggle={() => onToggleBl?.('seg')}
+        />
 
-        {(['A', 'B', 'C', 'D'] as const).map((lbl, idx) => {
-          const y = 80 + idx * 24;
-          return (
-            <g key={`seg-${lbl}`}>
-              <SignalLabel text={lbl} x={6} y={y + 3} anchor="start" fontSize={8.2} />
-              <line x1={29} y1={y} x2={56} y2={y} stroke={SL1_STROKE} strokeWidth={1.1} />
-            </g>
-          );
-        })}
+        <g pointerEvents="none">
+          {(['A', 'B', 'C', 'D'] as const).map((lbl, idx) => {
+            const y = 86 + idx * 24;
+            return (
+              <g key={`seg-${lbl}`}>
+                <SignalLabel text={lbl} x={5} y={y + 3} anchor="start" fontSize={7.6} />
+                <line x1={22} y1={y} x2={60} y2={y} stroke={SL1_STROKE} strokeWidth={1.1} />
+              </g>
+            );
+          })}
 
-        <rect x={56} y={68} width={38} height={96} fill={SL1_YELLOW} stroke={SL1_STROKE} strokeWidth={1.2} />
-        <text
-          x={70}
-          y={116}
-          textAnchor="middle"
-          transform="rotate(-90 70 116)"
-          fontSize={8.0}
-          fontWeight={700}
-          fill={SL1_STROKE}
-        >
-          DEKODER
-        </text>
-        <text
-          x={82}
-          y={116}
-          textAnchor="middle"
-          transform="rotate(-90 82 116)"
-          fontSize={7.4}
-          fontWeight={700}
-          fill={SL1_STROKE}
-        >
-          16/7-segm.
-        </text>
+          <rect x={60} y={74} width={38} height={96} fill={SL1_YELLOW} stroke={SL1_STROKE} strokeWidth={1.2} />
+          <text
+            x={74}
+            y={122}
+            textAnchor="middle"
+            transform="rotate(-90 74 122)"
+            fontSize={8.0}
+            fontWeight={700}
+            fill={SL1_STROKE}
+          >
+            DEKODER
+          </text>
+          <text
+            x={86}
+            y={122}
+            textAnchor="middle"
+            transform="rotate(-90 86 122)"
+            fontSize={7.4}
+            fontWeight={700}
+            fill={SL1_STROKE}
+          >
+            16/7-segm.
+          </text>
 
-        {/* Top flat green segment legend '8' */}
-        <PrintedSegmentLegend x={122} y={46} />
+          {/* Top flat green segment legend '8' */}
+          <PrintedSegmentLegend x={124} y={44} />
 
-        {/* 7 short horizontal segment lines a..g between decoder and active red display */}
-        {segLetters.map((sLbl, idx) => {
-          const ly = 114 + idx * 7.2;
-          return (
-            <g key={sLbl}>
-              <line x1={94} y1={ly} x2={120} y2={ly} stroke={SL1_STROKE} strokeWidth={0.95} />
-              <text x={107} y={ly - 1.2} textAnchor="middle" fontSize={6.2} fontWeight={700} fill="#1b1b19">
-                {sLbl}
-              </text>
-            </g>
-          );
-        })}
+          {/* 7 short horizontal segment lines a..g between decoder and active red display */}
+          {segLetters.map((sLbl, idx) => {
+            const ly = 116 + idx * 7.2;
+            return (
+              <g key={sLbl}>
+                <line x1={98} y1={ly} x2={122} y2={ly} stroke={SL1_STROKE} strokeWidth={0.95} />
+                <text x={110} y={ly - 1.2} textAnchor="middle" fontSize={6.2} fontWeight={700} fill="#1b1b19">
+                  {sLbl}
+                </text>
+              </g>
+            );
+          })}
 
-        {/* Active bottom red 7-segment display */}
-        <SevenSegmentDisplay x={120} y={110} segments={decoded7Seg.segments} />
+          {/* Active bottom red 7-segment display */}
+          <SevenSegmentDisplay x={122} y={112} segments={visibleSegments} />
+        </g>
       </g>
 
       {/* Divider line */}
-      <line x1={8} y1={222} x2={168} y2={222} stroke="#a3a49e" strokeWidth={1} pointerEvents="none" />
+      <line x1={8} y1={224} x2={168} y2={224} stroke="#a3a49e" strokeWidth={1} pointerEvents="none" />
 
       {/* Lower section: 4x4 Gray-code Karnaugh LED matrix */}
-      <g pointerEvents="none">
-        {/* Pulse + contact icon above input A */}
-        <PulseSwitchPictogram x={16} y={252} />
+      <g>
+        {/* Pulse icon & trace from BL jack through mode switch to top edge of 4x4 matrix */}
+        <PulseIcon x={15} y={240} />
+        <polyline
+          points="22,256 42,256"
+          fill="none"
+          stroke={SL1_STROKE}
+          strokeWidth={1.0}
+          pointerEvents="none"
+        />
+        <polyline
+          points="53,261 81,261 81,272"
+          fill="none"
+          stroke={SL1_STROKE}
+          strokeWidth={1.05}
+          pointerEvents="none"
+        />
+        <MiniBlToggleSwitch
+          x={42}
+          y={251}
+          alwaysOn={switches.matAlwaysOn}
+          ariaLabel="Przełącznik wygaszania matrycy 4×4 (1 / gniazdo)"
+          onToggle={() => onToggleBl?.('mat')}
+        />
 
-        {(['A', 'B', 'C', 'D'] as const).map((lbl, idx) => {
-          const y = 286 + idx * 24;
-          return (
-            <g key={`mat-${lbl}`}>
-              <SignalLabel text={lbl} x={6} y={y + 3} anchor="start" fontSize={8.2} />
-              <line x1={29} y1={y} x2={68} y2={y} stroke={SL1_STROKE} strokeWidth={1.1} />
+        <g pointerEvents="none">
+          {(['A', 'B', 'C', 'D'] as const).map((lbl, idx) => {
+            const y = 294 + idx * 24;
+            return (
+              <g key={`mat-${lbl}`}>
+                <SignalLabel text={lbl} x={5} y={y + 3} anchor="start" fontSize={7.6} />
+                <line x1={22} y1={y} x2={gridX} y2={y} stroke={SL1_STROKE} strokeWidth={1.1} />
+              </g>
+            );
+          })}
+
+          {/* Corner diagonal header (AB cols / CD rows) */}
+          <rect x={gridX} y={gridY} width={cellW} height={cellH} fill="#d2d3cd" stroke={SL1_STROKE} strokeWidth={1} />
+          <line x1={gridX} y1={gridY} x2={gridX + cellW} y2={gridY + cellH} stroke={SL1_STROKE} strokeWidth={0.9} />
+          <text x={gridX + 12.5} y={gridY + 8} textAnchor="middle" fontSize={6.2} fontWeight={700} fill={SL1_STROKE}>
+            AB
+          </text>
+          <text x={gridX + 6.5} y={gridY + 16.5} textAnchor="middle" fontSize={6.2} fontWeight={700} fill={SL1_STROKE}>
+            CD
+          </text>
+
+          {/* Column Gray headers */}
+          {GRAY_CODE_2BIT.map((code, c) => (
+            <g key={`col-${code}`}>
+              <rect
+                x={gridX + (c + 1) * cellW}
+                y={gridY}
+                width={cellW}
+                height={cellH}
+                fill="#d2d3cd"
+                stroke={SL1_STROKE}
+                strokeWidth={1}
+              />
+              <text
+                x={gridX + (c + 1.5) * cellW}
+                y={gridY + 13}
+                textAnchor="middle"
+                fontSize={8.2}
+                fontWeight={700}
+                fill={SL1_STROKE}
+              >
+                {code}
+              </text>
             </g>
-          );
-        })}
+          ))}
 
-        {/* Corner diagonal header (AB cols / CD rows) */}
-        <rect x={gridX} y={gridY} width={cellW} height={cellH} fill="#d2d3cd" stroke={SL1_STROKE} strokeWidth={1} />
-        <line x1={gridX} y1={gridY} x2={gridX + cellW} y2={gridY + cellH} stroke={SL1_STROKE} strokeWidth={0.9} />
-        <text x={gridX + 12.5} y={gridY + 8} textAnchor="middle" fontSize={6.2} fontWeight={700} fill={SL1_STROKE}>
-          AB
-        </text>
-        <text x={gridX + 6.5} y={gridY + 16.5} textAnchor="middle" fontSize={6.2} fontWeight={700} fill={SL1_STROKE}>
-          CD
-        </text>
+          {/* Row Gray headers + 4x4 yellow cells with LEDs */}
+          {GRAY_CODE_2BIT.map((code, r) => (
+            <g key={`row-${code}`}>
+              <rect
+                x={gridX}
+                y={gridY + (r + 1) * cellH}
+                width={cellW}
+                height={cellH}
+                fill="#d2d3cd"
+                stroke={SL1_STROKE}
+                strokeWidth={1}
+              />
+              <text
+                x={gridX + cellW / 2}
+                y={gridY + (r + 1.5) * cellH + 3.2}
+                textAnchor="middle"
+                fontSize={8.2}
+                fontWeight={700}
+                fill={SL1_STROKE}
+              >
+                {code}
+              </text>
 
-        {/* Column Gray headers */}
-        {GRAY_CODE_2BIT.map((code, c) => (
-          <g key={`col-${code}`}>
-            <rect
-              x={gridX + (c + 1) * cellW}
-              y={gridY}
-              width={cellW}
-              height={cellH}
-              fill="#d2d3cd"
-              stroke={SL1_STROKE}
-              strokeWidth={1}
-            />
-            <text
-              x={gridX + (c + 1.5) * cellW}
-              y={gridY + 13}
-              textAnchor="middle"
-              fontSize={8.2}
-              fontWeight={700}
-              fill={SL1_STROKE}
-            >
-              {code}
-            </text>
-          </g>
-        ))}
-
-        {/* Row Gray headers + 4x4 yellow cells with LEDs */}
-        {GRAY_CODE_2BIT.map((code, r) => (
-          <g key={`row-${code}`}>
-            <rect
-              x={gridX}
-              y={gridY + (r + 1) * cellH}
-              width={cellW}
-              height={cellH}
-              fill="#d2d3cd"
-              stroke={SL1_STROKE}
-              strokeWidth={1}
-            />
-            <text
-              x={gridX + cellW / 2}
-              y={gridY + (r + 1.5) * cellH + 3.2}
-              textAnchor="middle"
-              fontSize={8.2}
-              fontWeight={700}
-              fill={SL1_STROKE}
-            >
-              {code}
-            </text>
-
-            {GRAY_CODE_2BIT.map((_, c) => {
-              const isLit = r === matrixPos.row && c === matrixPos.col;
-              const cx = gridX + (c + 1.5) * cellW;
-              const cy = gridY + (r + 1.5) * cellH;
-              return (
-                <g key={`cell-${r}-${c}`}>
-                  <rect
-                    x={gridX + (c + 1) * cellW}
-                    y={gridY + (r + 1) * cellH}
-                    width={cellW}
-                    height={cellH}
-                    fill={SL1_YELLOW}
-                    stroke={SL1_STROKE}
-                    strokeWidth={1}
-                  />
-                  <LedDot x={cx} y={cy} lit={isLit} color="red" radius={3.1} />
-                </g>
-              );
-            })}
-          </g>
-        ))}
+              {GRAY_CODE_2BIT.map((_, c) => {
+                const isLit = matActive && r === matrixPos.row && c === matrixPos.col;
+                const cx = gridX + (c + 1.5) * cellW;
+                const cy = gridY + (r + 1.5) * cellH;
+                return (
+                  <g key={`cell-${r}-${c}`}>
+                    <rect
+                      x={gridX + (c + 1) * cellW}
+                      y={gridY + (r + 1) * cellH}
+                      width={cellW}
+                      height={cellH}
+                      fill={SL1_YELLOW}
+                      stroke={SL1_STROKE}
+                      strokeWidth={1}
+                    />
+                    <LedDot x={cx} y={cy} lit={isLit} color="red" radius={3.1} />
+                  </g>
+                );
+              })}
+            </g>
+          ))}
+        </g>
       </g>
 
       <ModuleJacksAndLeds code="15" ctx={ctx} />
@@ -298,8 +404,18 @@ export function Module15Panel({ ctx }: { ctx: ModuleInteractionContext }) {
   );
 }
 
-export function Module16Panel({ ctx }: { ctx: ModuleInteractionContext }) {
+export function Module16Panel({
+  ctx,
+  switches = { ghPulseMode: false },
+  onToggleGhMode,
+}: {
+  ctx: ModuleInteractionContext;
+  switches?: Module16SwitchState;
+  onToggleGhMode?: () => void;
+}) {
   const letters = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+  const gY = 76 + 6 * 34;
+  const hY = 76 + 7 * 34;
 
   return (
     <ModulePanelShell code="16">
@@ -312,10 +428,10 @@ export function Module16Panel({ ctx }: { ctx: ModuleInteractionContext }) {
         <text x={50} y={48} fontSize={8.2} fontWeight={700} fill="#1f1f1d">
           0
         </text>
-        <circle cx={60} cy={45.2} r={2.1} fill="#1f1f1d" />
+        <circle cx={60} cy={45.2} r={2.1} fill="#16a34a" />
       </g>
 
-      {/* Indicators A..H */}
+      {/* Indicators A..H (single jack + oval LED each) */}
       {letters.map((lbl, i) => {
         const y = 76 + i * 34;
         return (
@@ -328,9 +444,59 @@ export function Module16Panel({ ctx }: { ctx: ModuleInteractionContext }) {
         );
       })}
 
-      {/* Two red pulse + switch contact pictograms to the right of G and H */}
-      <PulseSwitchPictogram x={83} y={76 + 6 * 34 - 11} />
-      <PulseSwitchPictogram x={83} y={76 + 7 * 34 - 11} />
+      {/* Clickable mode switch beside G and H with red pulse icons */}
+      <g>
+        <PulseIcon x={82} y={gY - 12} />
+        <PulseIcon x={82} y={hY - 12} />
+        <line x1={96} y1={gY - 4} x2={104} y2={gY - 4} stroke={SL1_STROKE} strokeWidth={0.9} pointerEvents="none" />
+        <line x1={96} y1={hY - 4} x2={104} y2={hY - 4} stroke={SL1_STROKE} strokeWidth={0.9} pointerEvents="none" />
+        <g
+          role="switch"
+          aria-checked={switches.ghPulseMode}
+          aria-label="Przełącznik trybu wskaźników G/H"
+          tabIndex={0}
+          className="cursor-pointer focus:outline-none"
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleGhMode?.();
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              e.stopPropagation();
+              onToggleGhMode?.();
+            }
+          }}
+        >
+          <rect
+            x={98}
+            y={gY + 4}
+            width={13}
+            height={hY - gY - 8}
+            rx={2.5}
+            fill="#1f211f"
+            stroke="#0d0e0d"
+            strokeWidth={0.8}
+          />
+          <rect
+            x={99.8}
+            y={switches.ghPulseMode ? hY - 15 : gY + 6}
+            width={9.4}
+            height={9.5}
+            rx={1.5}
+            fill={switches.ghPulseMode ? '#dc2626' : '#d4d4d8'}
+            stroke="#111110"
+            strokeWidth={0.6}
+          />
+        </g>
+        <circle
+          cx={104.5}
+          cy={hY + 6}
+          r={1.7}
+          fill={switches.ghPulseMode ? '#dc2626' : '#52525b'}
+          pointerEvents="none"
+        />
+      </g>
 
       {/* +5V Power LED & ZWARCIE short-circuit LED */}
       <g pointerEvents="none">

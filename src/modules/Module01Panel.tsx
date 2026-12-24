@@ -72,6 +72,7 @@ function TactilePushbutton({
         onPressChange(false);
       }}
       onPointerCancel={() => onPressChange?.(false)}
+      onLostPointerCapture={() => onPressChange?.(false)}
     >
       {/* Recess bezel */}
       <rect x={x - 16} y={y - 16} width={32} height={32} rx={3} fill="#2c2d2a" stroke="#181917" strokeWidth={1} />
@@ -212,13 +213,13 @@ export function Module01Panel({
 
       {/* Square wave generator 1 Hz */}
       <g>
-        <text x={42} y={338} textAnchor="middle" fontSize={6.5} fontWeight={700} fill="#1f1f1d">
+        <text x={34} y={331} textAnchor="middle" fontSize={6.5} fontWeight={700} fill="#1f1f1d">
           GENERATOR
         </text>
-        <text x={42} y={346} textAnchor="middle" fontSize={6.5} fontWeight={700} fill="#1f1f1d">
+        <text x={34} y={339} textAnchor="middle" fontSize={6.5} fontWeight={700} fill="#1f1f1d">
           PRZEBIEGÓW
         </text>
-        <text x={42} y={354} textAnchor="middle" fontSize={6.5} fontWeight={700} fill="#1f1f1d">
+        <text x={34} y={347} textAnchor="middle" fontSize={6.5} fontWeight={700} fill="#1f1f1d">
           PROSTOKĄTNYCH
         </text>
 
@@ -241,10 +242,10 @@ export function Module01Panel({
             }
           }}
         >
-          <rect x={28} y={361} width={26} height={36} rx={2.5} fill="#191d1b" stroke="#0d0f0e" strokeWidth={1} />
+          <rect x={21} y={354} width={26} height={36} rx={2.5} fill="#191d1b" stroke="#0d0f0e" strokeWidth={1} />
           <rect
-            x={30.5}
-            y={controls.clockRunning ? 363.5 : 379}
+            x={23.5}
+            y={controls.clockRunning ? 356.5 : 372}
             width={21}
             height={15.5}
             rx={1.5}
@@ -253,8 +254,8 @@ export function Module01Panel({
             strokeWidth={0.8}
           />
           <text
-            x={41}
-            y={374}
+            x={34}
+            y={367}
             textAnchor="middle"
             fontSize={10}
             fontWeight={800}
@@ -264,8 +265,8 @@ export function Module01Panel({
             ↑
           </text>
           <text
-            x={41}
-            y={390}
+            x={34}
+            y={383}
             textAnchor="middle"
             fontSize={10}
             fontWeight={800}
@@ -276,45 +277,50 @@ export function Module01Panel({
           </text>
         </g>
 
-        {/* Indicator dots (1 & 0), square wave icon, f=1Hz */}
-        <text x={71} y={369.5} fontSize={7.5} fontWeight={700} fill="#1a1a18">
+        {/* Indicator dots (1 & 0), square wave icon, CLK output trace (3 jacks), f=1Hz */}
+        <circle
+          cx={59}
+          cy={355}
+          r={2.3}
+          fill={controls.clockRunning && controls.clockLevel === 1 ? '#dc2626' : '#4a1c1c'}
+          stroke="#2c2d2a"
+          strokeWidth={0.5}
+        />
+        <text x={65} y={357.5} fontSize={7.2} fontWeight={700} fill="#1a1a18">
           1
         </text>
         <circle
-          cx={64}
-          cy={381}
-          r={2.5}
-          fill={controls.clockLevel === 0 ? '#16a34a' : '#1b2b20'}
+          cx={59}
+          cy={366}
+          r={2.3}
+          fill={!controls.clockRunning || controls.clockLevel === 0 ? '#16a34a' : '#1b2b20'}
           stroke="#2c2d2a"
-          strokeWidth={0.6}
+          strokeWidth={0.5}
         />
-        <text x={71} y={383.5} fontSize={7.5} fontWeight={700} fill="#1a1a18">
+        <text x={65} y={368.5} fontSize={7.2} fontWeight={700} fill="#1a1a18">
           0
         </text>
 
         <polyline
-          points="80,378 85,378 85,367 93,367 93,378 101,378 101,367 109,367 109,378 115,378"
+          points="75,367 80,367 80,356 88,356 88,367 96,367 96,356 104,356 104,367 112,367 112,356 116,356"
           fill="none"
           stroke="#1a1a18"
           strokeWidth={1.3}
         />
-        <text x={100} y={394} textAnchor="middle" fontSize={8.5} fontWeight={700} fill="#1a1a18">
+        {/* Output trace connecting switch to CLK LED and 3 horizontal jacks */}
+        <line x1={47} y1={380} x2={109} y2={380} stroke="#222220" strokeWidth={1.1} />
+
+        <text x={92} y={397} textAnchor="middle" fontSize={8.5} fontWeight={700} fill="#1a1a18">
           f = 1Hz
         </text>
-
-        {/* Trace connecting generator to rightmost 2 bottom jacks (CLK) */}
-        <polyline points="100,398 100,414 120,414 120,434" fill="none" stroke="#222220" strokeWidth={1.1} />
       </g>
 
-      {/* 0 log ground bus (left 6 jacks of the 8-jack bottom row) */}
+      {/* 0 log ground rail (all 8 horizontal jacks, no ground symbol) */}
       <g pointerEvents="none">
-        <text x={14} y={421} fontSize={9} fontWeight={700} fill="#1a1a18">
+        <circle cx={14} cy={418.5} r={2.2} fill="#16a34a" />
+        <text x={20} y={421.5} fontSize={9} fontWeight={700} fill="#1a1a18">
           0 log
         </text>
-        <line x1={54} y1={434} x2={54} y2={444} stroke="#1a1a18" strokeWidth={1.2} />
-        <line x1={47} y1={444} x2={61} y2={444} stroke="#1a1a18" strokeWidth={1.4} />
-        <line x1={49.5} y1={447} x2={58.5} y2={447} stroke="#1a1a18" strokeWidth={1.2} />
-        <line x1={52} y1={450} x2={56} y2={450} stroke="#1a1a18" strokeWidth={1.1} />
       </g>
 
       {/* Right column: Bistable switches X0..X7 */}

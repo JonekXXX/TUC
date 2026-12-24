@@ -88,6 +88,23 @@ export interface Module01Controls {
   clockLevel: Bit;
 }
 
+export interface Module15SwitchState {
+  /** true = fixed "1 •" enable; false = controlled by SEG_BL jack (active high 1) */
+  segAlwaysOn: boolean;
+  /** true = fixed "1 •" enable; false = controlled by MAT_BL jack (active high 1) */
+  matAlwaysOn: boolean;
+}
+
+export interface Module16SwitchState {
+  /** false = continuous G/H mode; true = pulse-indicator mode ("⎍") */
+  ghPulseMode: boolean;
+}
+
+export interface AuxiliaryPanelControls {
+  module15: Record<string, Module15SwitchState>;
+  module16: Record<string, Module16SwitchState>;
+}
+
 export interface EngineRuntimeState {
   /** Previous steady-state output values keyed by PinKey (`${slotId}:${pinId}`) */
   lastOutputValues: Record<PinKey, Bit>;

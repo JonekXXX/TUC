@@ -30,51 +30,51 @@ export function MsiPanel({
 function Mux74150Artwork() {
   return (
     <g pointerEvents="none">
-      {/* Left traces: I0..I15 & A0..A3 directly below */}
+      {/* Left traces: ONLY I0..I15 evenly distributed over full yellow block height */}
       {Array.from({ length: 16 }, (_, i) => {
-        const y = 48 + i * 19;
-        return <line key={`i-${i}`} x1={29} y1={y} x2={56} y2={y} stroke={SL1_STROKE} strokeWidth={1.1} />;
-      })}
-      {Array.from({ length: 4 }, (_, a) => {
-        const y = 360 + a * 20;
-        return <line key={`a-${a}`} x1={29} y1={y} x2={56} y2={y} stroke={SL1_STROKE} strokeWidth={1.1} />;
+        const y = 48 + i * 25;
+        return <line key={`i-${i}`} x1={29} y1={y} x2={54} y2={y} stroke={SL1_STROKE} strokeWidth={1.1} />;
       })}
 
-      {/* Right traces: ONLY ~S (top) and ~Y (middle) */}
-      <line x1={112} y1={66} x2={141} y2={66} stroke={SL1_STROKE} strokeWidth={1.1} />
-      <line x1={112} y1={205} x2={140} y2={205} stroke={SL1_STROKE} strokeWidth={1.1} />
+      {/* Right traces: ~S (top, 1 jack), ~Y (middle, 2 jacks), A0..A3 (bottom at I12..I15) */}
+      <line x1={110} y1={60} x2={139} y2={60} stroke={SL1_STROKE} strokeWidth={1.1} />
+      <line x1={110} y1={236} x2={137} y2={236} stroke={SL1_STROKE} strokeWidth={1.1} />
+      {Array.from({ length: 4 }, (_, a) => {
+        const y = 348 + a * 25;
+        return <line key={`a-${a}`} x1={110} y1={y} x2={137} y2={y} stroke={SL1_STROKE} strokeWidth={1.1} />;
+      })}
 
       {/* Rectangular yellow MUX block */}
       <rect
-        x={56}
+        x={54}
         y={38}
         width={56}
-        height={396}
+        height={398}
         fill={SL1_YELLOW}
         stroke={SL1_STROKE}
         strokeWidth={1.2}
       />
 
-      {/* Internal converging diagonal lines forming characteristic MUX trapezoid */}
+      {/* Internal converging diagonal lines clear of I0..I15 labels */}
       <polyline
-        points="74,48 112,205 74,420"
+        points="76,48 110,236 76,423"
         fill="none"
         stroke={SL1_STROKE}
         strokeWidth={1.2}
         strokeLinejoin="round"
       />
 
-      {/* Left internal labels: I0..I15 and A0..A3 */}
+      {/* Left internal labels: I0..I15 */}
       {Array.from({ length: 16 }, (_, i) => (
-        <SignalLabel key={`il-${i}`} text={`I${i}`} x={59} y={51 + i * 19} anchor="start" fontSize={8.0} />
-      ))}
-      {Array.from({ length: 4 }, (_, a) => (
-        <SignalLabel key={`al-${a}`} text={`A${a}`} x={59} y={363 + a * 20} anchor="start" fontSize={8.2} />
+        <SignalLabel key={`il-${i}`} text={`I${i}`} x={57} y={51 + i * 25} anchor="start" fontSize={8.0} />
       ))}
 
-      {/* Right internal labels: ~S and ~Y (no negation circle) */}
-      <SignalLabel text="~S" x={108} y={69} anchor="end" fontSize={9} />
-      <SignalLabel text="~Y" x={108} y={208} anchor="end" fontSize={9.5} />
+      {/* Right internal labels: ~S, ~Y, and A0..A3 */}
+      <SignalLabel text="~S" x={107} y={63} anchor="end" fontSize={8.8} />
+      <SignalLabel text="~Y" x={107} y={239} anchor="end" fontSize={9.2} />
+      {Array.from({ length: 4 }, (_, a) => (
+        <SignalLabel key={`al-${a}`} text={`A${a}`} x={107} y={351 + a * 25} anchor="end" fontSize={8.2} />
+      ))}
     </g>
   );
 }
@@ -83,50 +83,50 @@ function Demux74154Artwork() {
   return (
     <g pointerEvents="none">
       {/* Left traces: tight ~G1/~G2 & bottom-left A0..A3 */}
-      <line x1={36} y1={224} x2={70} y2={224} stroke={SL1_STROKE} strokeWidth={1.1} />
-      <line x1={36} y1={248} x2={70} y2={248} stroke={SL1_STROKE} strokeWidth={1.1} />
+      <line x1={31} y1={224} x2={58} y2={224} stroke={SL1_STROKE} strokeWidth={1.1} />
+      <line x1={31} y1={248} x2={58} y2={248} stroke={SL1_STROKE} strokeWidth={1.1} />
       {Array.from({ length: 4 }, (_, a) => {
-        const y = 338 + a * 24;
-        return <line key={`a-${a}`} x1={36} y1={y} x2={70} y2={y} stroke={SL1_STROKE} strokeWidth={1.1} />;
+        const y = 342 + a * 24;
+        return <line key={`a-${a}`} x1={31} y1={y} x2={58} y2={y} stroke={SL1_STROKE} strokeWidth={1.1} />;
       })}
 
       {/* Right output traces ~Y0..~Y15 */}
       {Array.from({ length: 16 }, (_, i) => {
         const y = 54 + i * 24;
-        return <line key={`y-${i}`} x1={120} y1={y} x2={152} y2={y} stroke={SL1_STROKE} strokeWidth={1.1} />;
+        return <line key={`y-${i}`} x1={110} y1={y} x2={142} y2={y} stroke={SL1_STROKE} strokeWidth={1.1} />;
       })}
 
       {/* Narrower rectangular yellow DEMUX block */}
       <rect
-        x={70}
-        y={42}
-        width={50}
-        height={392}
+        x={58}
+        y={40}
+        width={52}
+        height={396}
         fill={SL1_YELLOW}
         stroke={SL1_STROKE}
         strokeWidth={1.2}
       />
 
-      {/* Internal diverging diagonal lines from mid-left toward top-right (~Y0) and bottom-right (~Y15) */}
+      {/* Internal diverging diagonal lines clear of both ~G1/~G2 and ~Y0/~Y15 */}
       <polyline
-        points="103,56 70,236 103,414"
+        points="87,54 58,236 87,414"
         fill="none"
         stroke={SL1_STROKE}
         strokeWidth={1.2}
         strokeLinejoin="round"
       />
 
-      {/* Left internal labels ~G1, ~G2, A0..A3 */}
-      <SignalLabel text="~G1" x={72} y={219} anchor="start" fontSize={6.6} />
-      <SignalLabel text="~G2" x={72} y={258} anchor="start" fontSize={6.6} />
+      {/* Left internal labels ~G1, ~G2 (clear margin from left border and wedge), A0..A3 */}
+      <SignalLabel text="~G1" x={64} y={228} anchor="start" fontSize={6.4} />
+      <SignalLabel text="~G2" x={64} y={250} anchor="start" fontSize={6.4} />
       {Array.from({ length: 4 }, (_, a) => (
-        <SignalLabel key={`al-${a}`} text={`A${a}`} x={73} y={341 + a * 24} anchor="start" fontSize={8.2} />
+        <SignalLabel key={`al-${a}`} text={`A${a}`} x={61} y={345 + a * 24} anchor="start" fontSize={8.0} />
       ))}
 
       {/* Right internal output labels ~Y0..~Y15 */}
       {Array.from({ length: 16 }, (_, i) => {
         const y = 54 + i * 24;
-        return <SignalLabel key={`yo-${i}`} text={`~Y${i}`} x={117} y={y + 3} anchor="end" fontSize={8.0} />;
+        return <SignalLabel key={`yo-${i}`} text={`~Y${i}`} x={108} y={y + 3} anchor="end" fontSize={7.5} />;
       })}
     </g>
   );
@@ -210,21 +210,21 @@ function Ram7489Artwork() {
         <g key={`ram-${i}`}>
           <line x1={24} y1={108 + i * 22} x2={54} y2={108 + i * 22} stroke={SL1_STROKE} strokeWidth={1.1} />
           <line x1={24} y1={248 + i * 22} x2={54} y2={248 + i * 22} stroke={SL1_STROKE} strokeWidth={1.1} />
-          <line x1={122} y1={186 + i * 24} x2={154} y2={186 + i * 24} stroke={SL1_STROKE} strokeWidth={1.1} />
+          <line x1={126} y1={186 + i * 24} x2={158} y2={186 + i * 24} stroke={SL1_STROKE} strokeWidth={1.1} />
         </g>
       ))}
-      <line x1={68} y1={334} x2={68} y2={386} stroke={SL1_STROKE} strokeWidth={1.1} />
-      <line x1={108} y1={334} x2={108} y2={386} stroke={SL1_STROKE} strokeWidth={1.1} />
+      <line x1={80} y1={348} x2={80} y2={388} stroke={SL1_STROKE} strokeWidth={1.1} />
+      <line x1={110} y1={348} x2={110} y2={388} stroke={SL1_STROKE} strokeWidth={1.1} />
 
-      {/* Shorter vertically centered yellow block */}
-      <rect x={54} y={94} width={68} height={240} fill={SL1_YELLOW} stroke={SL1_STROKE} strokeWidth={1.2} />
+      {/* Vertically centered yellow block extending down to hold WYBÓR / ZAPIS inside */}
+      <rect x={54} y={90} width={72} height={258} fill={SL1_YELLOW} stroke={SL1_STROKE} strokeWidth={1.2} />
 
       <text
-        x={85}
-        y={214}
+        x={90}
+        y={192}
         textAnchor="middle"
-        transform="rotate(-90 85 214)"
-        fontSize={8.8}
+        transform="rotate(-90 90 192)"
+        fontSize={8.6}
         fontWeight={700}
         fill={SL1_STROKE}
       >
@@ -235,36 +235,36 @@ function Ram7489Artwork() {
         <g key={`lbl-${i}`}>
           <SignalLabel text={`A${i}`} x={58} y={111 + i * 22} anchor="start" fontSize={8.2} />
           <SignalLabel text={`D${i + 1}`} x={58} y={251 + i * 22} anchor="start" fontSize={8.2} />
-          <SignalLabel text={`~Q${i + 1}`} x={119} y={189 + i * 24} anchor="end" fontSize={8.2} />
+          <SignalLabel text={`~Q${i + 1}`} x={121} y={189 + i * 24} anchor="end" fontSize={8.2} />
         </g>
       ))}
 
-      <SignalLabel text="~ME" x={68} y={329} anchor="middle" fontSize={8} />
-      <SignalLabel text="~WE" x={108} y={329} anchor="middle" fontSize={8} />
-
-      {/* WYBÓR and ZAPIS positioned on the RIGHT side of their vertical traces */}
+      {/* WYBÓR and ZAPIS centered above ~ME / ~WE with clear horizontal margin from D4 */}
       <text
-        x={78}
-        y={364}
+        x={80}
+        y={320}
         textAnchor="middle"
-        transform="rotate(-90 78 364)"
-        fontSize={7.2}
+        transform="rotate(-90 80 320)"
+        fontSize={6.2}
         fontWeight={700}
         fill="#222220"
       >
         WYBÓR
       </text>
       <text
-        x={118}
-        y={364}
+        x={110}
+        y={320}
         textAnchor="middle"
-        transform="rotate(-90 118 364)"
-        fontSize={7.2}
+        transform="rotate(-90 110 320)"
+        fontSize={6.2}
         fontWeight={700}
         fill="#222220"
       >
         ZAPIS
       </text>
+
+      <SignalLabel text="~ME" x={80} y={343} anchor="middle" fontSize={8} />
+      <SignalLabel text="~WE" x={110} y={343} anchor="middle" fontSize={8} />
     </g>
   );
 }
@@ -274,9 +274,9 @@ function Adder7483Artwork() {
     <g pointerEvents="none">
       {Array.from({ length: 4 }, (_, i) => (
         <g key={`add-${i}`}>
-          <line x1={29} y1={116 + i * 22} x2={52} y2={116 + i * 22} stroke={SL1_STROKE} strokeWidth={1.1} />
-          <line x1={29} y1={246 + i * 22} x2={52} y2={246 + i * 22} stroke={SL1_STROKE} strokeWidth={1.1} />
-          <line x1={118} y1={180 + i * 26} x2={144} y2={180 + i * 26} stroke={SL1_STROKE} strokeWidth={1.1} />
+          <line x1={24} y1={116 + i * 22} x2={52} y2={116 + i * 22} stroke={SL1_STROKE} strokeWidth={1.1} />
+          <line x1={24} y1={246 + i * 22} x2={52} y2={246 + i * 22} stroke={SL1_STROKE} strokeWidth={1.1} />
+          <line x1={118} y1={180 + i * 26} x2={146} y2={180 + i * 26} stroke={SL1_STROKE} strokeWidth={1.1} />
         </g>
       ))}
       <line x1={85} y1={64} x2={85} y2={104} stroke={SL1_STROKE} strokeWidth={1.1} />

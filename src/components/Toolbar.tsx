@@ -1,6 +1,7 @@
 import {
   AlertTriangle,
   Download,
+  FileCode2,
   Maximize2,
   Scissors,
   SlidersHorizontal,
@@ -15,8 +16,6 @@ import type { WireColorId } from '../engine/types.ts';
 import { WIRE_COLORS } from './wireColors.ts';
 
 export interface ToolbarProps {
-  activePreset: 'station3' | 'station2' | 'custom';
-  onSelectPreset: (preset: 'station3' | 'station2') => void;
   activeWireColor: WireColorId;
   onSelectWireColor: (color: WireColorId) => void;
   wireOpacity: number;
@@ -30,6 +29,7 @@ export interface ToolbarProps {
   onOpenSlotConfig: () => void;
   onExportJson: () => void;
   onImportJson: (jsonText: string) => void;
+  onImportDigFiles: (files: FileList) => void;
   zoom: number;
   onZoomIn: () => void;
   onZoomOut: () => void;
@@ -51,15 +51,15 @@ export function Toolbar({
   onOpenSlotConfig,
   onExportJson,
   onImportJson,
+  onImportDigFiles,
   zoom,
   onZoomIn,
   onZoomOut,
   onFitToScreen,
   hasShort,
-  activePreset,
-  onSelectPreset,
 }: ToolbarProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const digFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -171,33 +171,6 @@ export function Toolbar({
           <span className="hidden md:inline">Wyczyść kable ({wireCount})</span>
         </button>
 
-        <div className="flex items-center rounded-md border border-zinc-800 bg-zinc-900 p-0.5 text-[11px]">
-          <button
-            type="button"
-            onClick={() => onSelectPreset('station3')}
-            title="Załaduj układ Stanowiska 3 (domyślny)"
-            className={`rounded px-2 py-0.5 font-medium whitespace-nowrap transition-colors ${
-              activePreset === 'station3'
-                ? 'bg-blue-700 text-white'
-                : 'text-zinc-300 hover:bg-zinc-800'
-            }`}
-          >
-            Stanowisko 3
-          </button>
-          <button
-            type="button"
-            onClick={() => onSelectPreset('station2')}
-            title="Załaduj układ Stanowiska 2"
-            className={`rounded px-2 py-0.5 font-medium whitespace-nowrap transition-colors ${
-              activePreset === 'station2'
-                ? 'bg-blue-700 text-white'
-                : 'text-zinc-300 hover:bg-zinc-800'
-            }`}
-          >
-            Stanowisko 2
-          </button>
-        </div>
-
         <button
           type="button"
           onClick={onOpenSlotConfig}
@@ -234,6 +207,32 @@ export function Toolbar({
           type="file"
           accept="application/json,.json"
           onChange={handleFileChange}
+          className="hidden"
+        />
+
+        <button
+          type="button"
+          onClick={() => digFileInputRef.current?.click()}
+          title="Importuj schemat z programu Digital (.dig / XML) z auto-doborem slotów"
+          className="flex items-center gap-1 rounded-md border border-sky-700/70 bg-sky-950/60 px-2 py-1 font-medium text-sky-200 hover:bg-sky-900/70"
+        >
+          <FileCode2 className="h-3.5 w-3.5" />
+          <span>Importuj .dig</span>
+        </button>
+        <input
+          ref={digFileInputRef}
+          id="import-dig-input"
+          name="importDig"
+          aria-label="Importuj schemat Digital (.dig)"
+          type="file"
+          accept=".dig,.xml,text/xml,application/xml"
+          multiple
+          onChange={(e) => {
+            if (e.target.files && e.target.files.length > 0) {
+              onImportDigFiles(e.target.files);
+            }
+            e.target.value = '';
+          }}
           className="hidden"
         />
 

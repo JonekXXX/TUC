@@ -1,31 +1,22 @@
 import { X } from 'lucide-react';
 import { useState } from 'react';
-import {
-  ALL_MODULE_CODES,
-  DEFAULT_ORDERED_SLOTS,
-  DEFAULT_STATION_2_SLOTS,
-  DEFAULT_STATION_3_SLOTS,
-  MODULE_SPECS,
-} from '../engine/moduleSpecs.ts';
+import { ALL_MODULE_CODES, MODULE_SPECS } from '../engine/moduleSpecs.ts';
 import type { ModuleCode, SlotDefinition } from '../engine/types.ts';
 
 export interface SlotConfigModalProps {
   isOpen: boolean;
   slots: SlotDefinition[];
-  stationNumber: string;
   onClose: () => void;
-  onApply: (nextSlots: SlotDefinition[], nextStationNumber: string) => void;
+  onApply: (nextSlots: SlotDefinition[]) => void;
 }
 
 export function SlotConfigModal({
   isOpen,
   slots,
-  stationNumber,
   onClose,
   onApply,
 }: SlotConfigModalProps) {
   const [draftSlots, setDraftSlots] = useState<SlotDefinition[]>(slots);
-  const [draftStationNumber, setDraftStationNumber] = useState<string>(stationNumber);
 
   if (!isOpen) return null;
 
@@ -34,21 +25,6 @@ export function SlotConfigModal({
 
   const updateSlotModule = (slotId: string, moduleCode: ModuleCode) => {
     setDraftSlots((prev) => prev.map((s) => (s.slotId === slotId ? { ...s, moduleCode } : s)));
-  };
-
-  const applyPresetStation3 = () => {
-    setDraftSlots(DEFAULT_STATION_3_SLOTS.map((s) => ({ ...s })));
-    setDraftStationNumber('3');
-  };
-
-  const applyPresetStation2 = () => {
-    setDraftSlots(DEFAULT_STATION_2_SLOTS.map((s) => ({ ...s })));
-    setDraftStationNumber('2');
-  };
-
-  const applyPresetOrdered = () => {
-    setDraftSlots(DEFAULT_ORDERED_SLOTS.map((s) => ({ ...s })));
-    setDraftStationNumber('1');
   };
 
   return (
@@ -71,51 +47,6 @@ export function SlotConfigModal({
         </div>
 
         <div className="max-h-[72vh] overflow-y-auto p-5 space-y-5">
-          {/* Quick presets + station plaque number */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-zinc-800 bg-zinc-950/60 px-3.5 py-2.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-medium text-zinc-400">Szablony:</span>
-              <button
-                type="button"
-                onClick={applyPresetStation3}
-                className="rounded-md border border-blue-700/70 bg-blue-950/60 px-2.5 py-1 text-xs font-medium text-blue-200 hover:bg-blue-900/70"
-              >
-                Stanowisko 3 (Domyślne)
-              </button>
-              <button
-                type="button"
-                onClick={applyPresetStation2}
-                className="rounded-md border border-zinc-700 bg-zinc-800 px-2.5 py-1 text-xs font-medium text-zinc-200 hover:bg-zinc-700"
-              >
-                Stanowisko 2
-              </button>
-              <button
-                type="button"
-                onClick={applyPresetOrdered}
-                className="rounded-md border border-zinc-700 bg-zinc-800 px-2.5 py-1 text-xs font-medium text-zinc-200 hover:bg-zinc-700"
-              >
-                Uporządkowane (01–16)
-              </button>
-            </div>
-            <div className="flex items-center gap-2">
-              <label
-                htmlFor="station-number-input"
-                className="text-xs font-medium text-zinc-400"
-              >
-                Nr stanowiska:
-              </label>
-              <input
-                id="station-number-input"
-                name="stationNumber"
-                type="text"
-                maxLength={4}
-                value={draftStationNumber}
-                onChange={(e) => setDraftStationNumber(e.target.value)}
-                className="w-16 rounded border border-zinc-700 bg-zinc-800 px-2 py-1 text-center text-xs font-semibold text-zinc-100"
-              />
-            </div>
-          </div>
-
           {/* Top row */}
           <div>
             <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-zinc-400">
@@ -191,7 +122,7 @@ export function SlotConfigModal({
           </button>
           <button
             type="button"
-            onClick={() => onApply(draftSlots, draftStationNumber)}
+            onClick={() => onApply(draftSlots)}
             className="rounded-md bg-blue-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-blue-500"
           >
             Zastosuj układ

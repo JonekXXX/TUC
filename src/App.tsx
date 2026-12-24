@@ -1,10 +1,15 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { Board, type BoardHandle } from './components/Board.tsx';
+import { DigImportModal } from './components/DigImportModal.tsx';
 import { SlotConfigModal } from './components/SlotConfigModal.tsx';
 import { Toolbar } from './components/Toolbar.tsx';
 import {
-  ALL_MODULE_CODES,
-  DEFAULT_STATION_2_SLOTS,
+  parseBoardState,
+  serializeBoardState,
+} from './engine/boardStateSerializer.ts';
+import { mapDigCircuitToSL1, type DigImportPlan } from './engine/digMapper.ts';
+import { parseDigCircuit } from './engine/digParser.ts';
+import {
   DEFAULT_STATION_3_SLOTS,
   isValidJackId,
 } from './engine/moduleSpecs.ts';
@@ -15,6 +20,7 @@ import {
   stepSimulation,
 } from './engine/simulator.ts';
 import type {
+  AuxiliaryPanelControls,
   Bit,
   EngineRuntimeState,
   JackId,
@@ -25,18 +31,16 @@ import type {
   WireColorId,
 } from './engine/types.ts';
 
-const STORAGE_KEY = 'sl1-simulator-state-v3';
+const STORAGE_KEY = 'sl1-simulator-state-v4';
 const MAX_HISTORY = 50;
 
 interface HistoryEntry {
   slots: SlotDefinition[];
-  stationNumber: string;
   wires: Wire[];
 }
 
 interface AppState {
   slots: SlotDefinition[];
-  stationNumber: string;
   wires: Wire[];
   controls: Module01Controls;
   runtimeState: EngineRuntimeState;
@@ -52,28 +56,21 @@ type AppAction =
   | { type: 'ADD_WIRE'; fromJackId: JackId; toJackId: JackId; color: WireColorId }
   | { type: 'DELETE_WIRE'; wireId: string }
   | { type: 'CLEAR_WIRES' }
-  | { type: 'APPLY_SLOTS'; slots: SlotDefinition[]; stationNumber: string }
-  | { type: 'SELECT_PRESET'; preset: 'station3' | 'station2' }
+  | { type: 'APPLY_SLOTS'; slots: SlotDefinition[] }
+  | { type: 'APPLY_DIG_IMPORT'; slots: SlotDefinition[]; wires: Wire[] }
+  | { type: 'RESTORE_PRE_IMPORT'; slots: SlotDefinition[]; wires: Wire[] }
   | {
       type: 'IMPORT_STATE';
       slots: SlotDefinition[];
-      stationNumber: string;
       wires: Wire[];
       controls: Module01Controls;
+      runtimeState?: EngineRuntimeState;
     }
   | { type: 'UNDO' };
-
-function slotsMatch(a: SlotDefinition[], b: SlotDefinition[]): boolean {
-  return (
-    a.length === b.length &&
-    a.every((s, idx) => s.slotId === b[idx].slotId && s.moduleCode === b[idx].moduleCode)
-  );
-}
 
 function pushHistory(history: HistoryEntry[], state: AppState): HistoryEntry[] {
   const entry: HistoryEntry = {
     slots: state.slots.map((s) => ({ ...s })),
-    stationNumber: state.stationNumber,
     wires: state.wires.map((w) => ({ ...w })),
   };
   const next = [...history, entry];
@@ -83,7 +80,6 @@ function pushHistory(history: HistoryEntry[], state: AppState): HistoryEntry[] {
 function withSimStep(
   state: AppState,
   nextSlots: SlotDefinition[],
-  nextStationNumber: string,
   nextWires: Wire[],
   nextControls: Module01Controls,
   nextHistory: HistoryEntry[]
@@ -96,7 +92,6 @@ function withSimStep(
   );
   return {
     slots: nextSlots,
-    stationNumber: nextStationNumber,
     wires: nextWires,
     controls: nextControls,
     runtimeState: nextRuntimeState,
@@ -136,14 +131,7 @@ function appReducer(state: AppState, action: AppAction): AppState {
           [action.switchId]: !state.controls.switches[action.switchId],
         },
       };
-      return withSimStep(
-        state,
-        state.slots,
-        state.stationNumber,
-        state.wires,
-        nextControls,
-        state.history
-      );
+      return withSimStep(state, state.slots, state.wires, nextControls, state.history);
     }
 
     case 'SET_BUTTON': {
@@ -157,14 +145,7 @@ function appReducer(state: AppState, action: AppAction): AppState {
           [action.buttonId]: action.pressed,
         },
       };
-      return withSimStep(
-        state,
-        state.slots,
-        state.stationNumber,
-        state.wires,
-        nextControls,
-        state.history
-      );
+      return withSimStep(state, state.slots, state.wires, nextControls, state.history);
     }
 
     case 'TOGGLE_CLOCK': {
@@ -174,14 +155,7 @@ function appReducer(state: AppState, action: AppAction): AppState {
         clockRunning: running,
         clockLevel: running ? state.controls.clockLevel : 0,
       };
-      return withSimStep(
-        state,
-        state.slots,
-        state.stationNumber,
-        state.wires,
-        nextControls,
-        state.history
-      );
+      return withSimStep(state, state.slots, state.wires, nextControls, state.history);
     }
 
     case 'TICK_CLOCK': {
@@ -191,14 +165,7 @@ function appReducer(state: AppState, action: AppAction): AppState {
         ...state.controls,
         clockLevel: nextLevel,
       };
-      return withSimStep(
-        state,
-        state.slots,
-        state.stationNumber,
-        state.wires,
-        nextControls,
-        state.history
-      );
+      return withSimStep(state, state.slots, state.wires, nextControls, state.history);
     }
 
     case 'ADD_WIRE': {
@@ -219,7 +186,6 @@ function appReducer(state: AppState, action: AppAction): AppState {
       return withSimStep(
         state,
         state.slots,
-        state.stationNumber,
         nextWires,
         state.controls,
         pushHistory(state.history, state)
@@ -232,7 +198,6 @@ function appReducer(state: AppState, action: AppAction): AppState {
       return withSimStep(
         state,
         state.slots,
-        state.stationNumber,
         nextWires,
         state.controls,
         pushHistory(state.history, state)
@@ -244,7 +209,6 @@ function appReducer(state: AppState, action: AppAction): AppState {
       return withSimStep(
         state,
         state.slots,
-        state.stationNumber,
         [],
         state.controls,
         pushHistory(state.history, state)
@@ -256,41 +220,48 @@ function appReducer(state: AppState, action: AppAction): AppState {
       return withSimStep(
         state,
         action.slots,
-        action.stationNumber,
         nextWires,
         state.controls,
         pushHistory(state.history, state)
       );
     }
 
-    case 'SELECT_PRESET': {
-      const nextSlots =
-        action.preset === 'station3'
-          ? DEFAULT_STATION_3_SLOTS.map((s) => ({ ...s }))
-          : DEFAULT_STATION_2_SLOTS.map((s) => ({ ...s }));
-      const nextStationNumber = action.preset === 'station3' ? '3' : '2';
-      const nextWires = filterValidWiresForSlots(state.slots, nextSlots, state.wires);
+    case 'APPLY_DIG_IMPORT': {
+      const validWires = action.wires.filter(
+        (w) => isValidJackId(action.slots, w.fromJackId) && isValidJackId(action.slots, w.toJackId)
+      );
       return withSimStep(
         state,
-        nextSlots,
-        nextStationNumber,
-        nextWires,
+        action.slots,
+        validWires,
+        state.controls,
+        pushHistory(state.history, state)
+      );
+    }
+
+    case 'RESTORE_PRE_IMPORT': {
+      const validWires = action.wires.filter(
+        (w) => isValidJackId(action.slots, w.fromJackId) && isValidJackId(action.slots, w.toJackId)
+      );
+      return withSimStep(
+        state,
+        action.slots,
+        validWires,
         state.controls,
         pushHistory(state.history, state)
       );
     }
 
     case 'IMPORT_STATE': {
-      const freshRuntime = createInitialEngineState(action.slots);
+      const baseRuntime = action.runtimeState ?? createInitialEngineState(action.slots);
       const { snapshot, nextRuntimeState } = stepSimulation(
         action.slots,
         action.wires,
         action.controls,
-        freshRuntime
+        baseRuntime
       );
       return {
         slots: action.slots,
-        stationNumber: action.stationNumber,
         wires: action.wires,
         controls: action.controls,
         runtimeState: nextRuntimeState,
@@ -303,91 +274,48 @@ function appReducer(state: AppState, action: AppAction): AppState {
       if (state.history.length === 0) return state;
       const prev = state.history[state.history.length - 1];
       const nextHistory = state.history.slice(0, -1);
-      return withSimStep(
-        state,
-        prev.slots,
-        prev.stationNumber,
-        prev.wires,
-        state.controls,
-        nextHistory
-      );
+      return withSimStep(state, prev.slots, prev.wires, state.controls, nextHistory);
     }
   }
-}
-
-function isValidSlotList(slots: unknown): slots is SlotDefinition[] {
-  if (!Array.isArray(slots) || slots.length === 0) return false;
-  return slots.every(
-    (s) =>
-      s &&
-      typeof s === 'object' &&
-      typeof s.slotId === 'string' &&
-      (s.row === 'top' || s.row === 'bottom') &&
-      typeof s.index === 'number' &&
-      ALL_MODULE_CODES.includes(s.moduleCode)
-  );
 }
 
 function buildInitialAppState(): {
   initialState: AppState;
   initialColor: WireColorId;
   initialOpacity: number;
+  initialAuxControls: AuxiliaryPanelControls;
 } {
   let slots = DEFAULT_STATION_3_SLOTS.map((s) => ({ ...s }));
-  let stationNumber = '3';
   let wires: Wire[] = [];
   let controls = createDefaultModule01Controls();
   let initialColor: WireColorId = 'red';
   let initialOpacity = 0.9;
+  let initialAuxControls: AuxiliaryPanelControls = { module15: {}, module16: {} };
+  let runtime0 = createInitialEngineState(slots);
 
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
-      const parsed = JSON.parse(raw);
-      if (isValidSlotList(parsed.slots)) {
+      const parsed = parseBoardState(JSON.parse(raw));
+      if (parsed) {
         slots = parsed.slots;
-      }
-      if (typeof parsed.stationNumber === 'string') {
-        stationNumber = parsed.stationNumber;
-      }
-      if (Array.isArray(parsed.wires)) {
-        wires = parsed.wires.filter(
-          (w: Wire) =>
-            w &&
-            typeof w.id === 'string' &&
-            isValidJackId(slots, w.fromJackId) &&
-            isValidJackId(slots, w.toJackId)
-        );
-      }
-      if (parsed.switches && typeof parsed.switches === 'object') {
-        for (let i = 0; i < 10; i++) {
-          const k = `X${i}`;
-          if (typeof parsed.switches[k] === 'boolean') {
-            controls.switches[k] = parsed.switches[k];
-          }
-        }
-      }
-      if (typeof parsed.clockRunning === 'boolean') {
-        controls.clockRunning = parsed.clockRunning;
-      }
-      if (typeof parsed.activeWireColor === 'string') {
-        initialColor = parsed.activeWireColor as WireColorId;
-      }
-      if (typeof parsed.wireOpacity === 'number') {
-        initialOpacity = Math.max(0.2, Math.min(1, parsed.wireOpacity));
+        wires = parsed.wires;
+        controls = parsed.controls;
+        initialColor = parsed.activeWireColor;
+        initialOpacity = parsed.wireOpacity;
+        initialAuxControls = parsed.auxControls;
+        runtime0 = parsed.runtimeState;
       }
     }
   } catch {
     // Fallback cleanly to defaults if localStorage is malformed
   }
 
-  const runtime0 = createInitialEngineState(slots);
   const { snapshot, nextRuntimeState } = stepSimulation(slots, wires, controls, runtime0);
 
   return {
     initialState: {
       slots,
-      stationNumber,
       wires,
       controls,
       runtimeState: nextRuntimeState,
@@ -396,6 +324,7 @@ function buildInitialAppState(): {
     },
     initialColor,
     initialOpacity,
+    initialAuxControls,
   };
 }
 
@@ -404,22 +333,65 @@ export function App() {
   const [state, dispatch] = useReducer(appReducer, boot.initialState);
   const [activeWireColor, setActiveWireColor] = useState<WireColorId>(boot.initialColor);
   const [wireOpacity, setWireOpacity] = useState<number>(boot.initialOpacity);
+  const [auxControls, setAuxControls] = useState<AuxiliaryPanelControls>(boot.initialAuxControls);
   const [deleteMode, setDeleteMode] = useState(false);
   const [slotModalOpen, setSlotModalOpen] = useState(false);
   const [zoom, setZoom] = useState(0.85);
   const [importError, setImportError] = useState<string | null>(null);
+  const [digModalOpen, setDigModalOpen] = useState(false);
+  const [digFiles, setDigFiles] = useState<{ name: string; content: string }[]>([]);
+  const [digAutoLayout, setDigAutoLayout] = useState(true);
+  const [digReplaceWires, setDigReplaceWires] = useState(true);
+  const [preDigSnapshot, setPreDigSnapshot] = useState<{
+    slots: SlotDefinition[];
+    wires: Wire[];
+    fileName: string;
+  } | null>(null);
 
   const boardRef = useRef<BoardHandle | null>(null);
 
-  const activePreset: 'station3' | 'station2' | 'custom' = useMemo(() => {
-    if (slotsMatch(state.slots, DEFAULT_STATION_3_SLOTS) && state.stationNumber === '3') {
-      return 'station3';
+  const { digPlan, digParseError } = useMemo<{
+    digPlan: DigImportPlan | null;
+    digParseError: string | null;
+  }>(() => {
+    if (!digModalOpen || digFiles.length === 0) {
+      return { digPlan: null, digParseError: null };
     }
-    if (slotsMatch(state.slots, DEFAULT_STATION_2_SLOTS) && state.stationNumber === '2') {
-      return 'station2';
+    try {
+      // Detect the top-level circuit (the uploaded file not referenced as a subcircuit by another file)
+      const referenced = new Set<string>();
+      for (const f of digFiles) {
+        const matches = f.content.matchAll(/<elementName>\s*([^<]+\.dig)\s*<\/elementName>/gi);
+        for (const m of matches) {
+          const base = m[1].replace(/\\/g, '/').split('/').pop()?.trim().toLowerCase();
+          if (base) referenced.add(base);
+        }
+      }
+      const mainFile =
+        digFiles.find((f) => !referenced.has(f.name.trim().toLowerCase())) ?? digFiles[0];
+      const subcircuits: Record<string, string> = {};
+      for (const f of digFiles) {
+        if (f.name !== mainFile.name) {
+          subcircuits[f.name] = f.content;
+        }
+      }
+      const parsed = parseDigCircuit(mainFile.content, {
+        fileName: mainFile.name,
+        subcircuits,
+      });
+      const plan = mapDigCircuitToSL1(parsed, {
+        currentSlots: state.slots,
+        autoLayout: digAutoLayout,
+      });
+      return { digPlan: plan, digParseError: null };
+    } catch (err) {
+      return {
+        digPlan: null,
+        digParseError:
+          err instanceof Error ? err.message : 'Nie udało się sparsować pliku schematu .dig.',
+      };
     }
-    return 'custom';
-  }, [state.slots, state.stationNumber]);
+  }, [digAutoLayout, digFiles, digModalOpen, state.slots]);
 
   // Build wireToNet map cleanly for wire highlighting
   const wireToNet = useMemo(
@@ -439,28 +411,25 @@ export function App() {
   // Auto-save to localStorage
   useEffect(() => {
     try {
-      localStorage.setItem(
-        STORAGE_KEY,
-        JSON.stringify({
-          version: 3,
-          slots: state.slots,
-          stationNumber: state.stationNumber,
-          wires: state.wires,
-          switches: state.controls.switches,
-          clockRunning: state.controls.clockRunning,
-          activeWireColor,
-          wireOpacity,
-        })
-      );
+      const payload = serializeBoardState({
+        slots: state.slots,
+        wires: state.wires,
+        controls: state.controls,
+        activeWireColor,
+        wireOpacity,
+        auxControls,
+        runtimeState: state.runtimeState,
+      });
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
     } catch {
       // Ignore storage quota errors
     }
   }, [
     activeWireColor,
-    state.controls.clockRunning,
-    state.controls.switches,
+    auxControls,
+    state.controls,
+    state.runtimeState,
     state.slots,
-    state.stationNumber,
     state.wires,
     wireOpacity,
   ]);
@@ -475,6 +444,7 @@ export function App() {
       } else if (e.key === 'Escape') {
         setDeleteMode(false);
         setSlotModalOpen(false);
+        setDigModalOpen(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -505,16 +475,16 @@ export function App() {
   }, []);
 
   const handleExportJson = useCallback(() => {
-    const payload = {
-      app: 'SL-1 Symulator (LIPOR / JAPAL)',
-      version: 3,
-      exportedAt: new Date().toISOString(),
+    const payload = serializeBoardState({
       slots: state.slots,
-      stationNumber: state.stationNumber,
       wires: state.wires,
-      switches: state.controls.switches,
-      clockRunning: state.controls.clockRunning,
-    };
+      controls: state.controls,
+      activeWireColor,
+      wireOpacity,
+      auxControls,
+      runtimeState: state.runtimeState,
+      includeMetadata: true,
+    });
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -522,55 +492,24 @@ export function App() {
     a.download = 'sl1-symulator.json';
     a.click();
     URL.revokeObjectURL(url);
-  }, [
-    state.controls.clockRunning,
-    state.controls.switches,
-    state.slots,
-    state.stationNumber,
-    state.wires,
-  ]);
+  }, [activeWireColor, auxControls, state.controls, state.runtimeState, state.slots, state.wires, wireOpacity]);
 
   const handleImportJson = useCallback((jsonText: string) => {
     try {
-      const parsed = JSON.parse(jsonText);
-      if (!isValidSlotList(parsed.slots)) {
+      const parsed = parseBoardState(JSON.parse(jsonText));
+      if (!parsed) {
         setImportError('Nieprawidłowy format pliku JSON: brak poprawnej listy slotów.');
         return;
       }
-      const nextSlots = parsed.slots;
-      const nextStationNumber =
-        typeof parsed.stationNumber === 'string'
-          ? parsed.stationNumber
-          : slotsMatch(nextSlots, DEFAULT_STATION_2_SLOTS)
-            ? '2'
-            : '3';
-      const nextWires: Wire[] = Array.isArray(parsed.wires)
-        ? parsed.wires.filter(
-            (w: Wire) =>
-              w &&
-              typeof w.id === 'string' &&
-              isValidJackId(nextSlots, w.fromJackId) &&
-              isValidJackId(nextSlots, w.toJackId)
-          )
-        : [];
-      const nextControls = createDefaultModule01Controls();
-      if (parsed.switches && typeof parsed.switches === 'object') {
-        for (let i = 0; i < 10; i++) {
-          const k = `X${i}`;
-          if (typeof parsed.switches[k] === 'boolean') {
-            nextControls.switches[k] = parsed.switches[k];
-          }
-        }
-      }
-      if (typeof parsed.clockRunning === 'boolean') {
-        nextControls.clockRunning = parsed.clockRunning;
-      }
+      setActiveWireColor(parsed.activeWireColor);
+      setWireOpacity(parsed.wireOpacity);
+      setAuxControls(parsed.auxControls);
       dispatch({
         type: 'IMPORT_STATE',
-        slots: nextSlots,
-        stationNumber: nextStationNumber,
-        wires: nextWires,
-        controls: nextControls,
+        slots: parsed.slots,
+        wires: parsed.wires,
+        controls: parsed.controls,
+        runtimeState: parsed.runtimeState,
       });
       setImportError(null);
     } catch {
@@ -578,11 +517,83 @@ export function App() {
     }
   }, []);
 
+  const handleImportDigFiles = useCallback(
+    async (fileList: FileList) => {
+      try {
+        const readEntries = await Promise.all(
+          Array.from(fileList).map(async (f) => ({
+            name: f.name,
+            content: await f.text(),
+          }))
+        );
+        setDigFiles((prev) => {
+          const base = digModalOpen ? prev : [];
+          const merged = new Map<string, { name: string; content: string }>();
+          for (const entry of base) merged.set(entry.name.toLowerCase(), entry);
+          for (const entry of readEntries) merged.set(entry.name.toLowerCase(), entry);
+          return Array.from(merged.values());
+        });
+        setDigModalOpen(true);
+        setImportError(null);
+      } catch {
+        setImportError('Nie udało się odczytać wybranego pliku .dig.');
+      }
+    },
+    [digModalOpen]
+  );
+
+  const handleApplyDigImport = useCallback(() => {
+    if (!digPlan) return;
+    setPreDigSnapshot({
+      slots: state.slots.map((s) => ({ ...s })),
+      wires: state.wires.map((w) => ({ ...w })),
+      fileName: digPlan.parsed.fileName,
+    });
+    const baseWires = digReplaceWires
+      ? []
+      : filterValidWiresForSlots(state.slots, digPlan.nextSlots, state.wires);
+    const mergedWires = [...baseWires];
+    const existingPairs = new Set(
+      baseWires.flatMap((w) => [
+        `${w.fromJackId}|${w.toJackId}`,
+        `${w.toJackId}|${w.fromJackId}`,
+      ])
+    );
+    for (const w of digPlan.wires) {
+      const k = `${w.fromJackId}|${w.toJackId}`;
+      if (!existingPairs.has(k)) {
+        existingPairs.add(k);
+        existingPairs.add(`${w.toJackId}|${w.fromJackId}`);
+        mergedWires.push({
+          ...w,
+          id: `${w.id}-${Date.now().toString(36)}`,
+        });
+      }
+    }
+    dispatch({
+      type: 'APPLY_DIG_IMPORT',
+      slots: digPlan.nextSlots,
+      wires: mergedWires,
+    });
+    setDigModalOpen(false);
+    setDigFiles([]);
+    window.setTimeout(() => boardRef.current?.fitToScreen(), 50);
+  }, [digPlan, digReplaceWires, state.slots, state.wires]);
+
+  const handleRestorePreDigImport = useCallback(() => {
+    if (!preDigSnapshot) return;
+    dispatch({
+      type: 'RESTORE_PRE_IMPORT',
+      slots: preDigSnapshot.slots,
+      wires: preDigSnapshot.wires,
+    });
+    setPreDigSnapshot(null);
+    window.setTimeout(() => boardRef.current?.fitToScreen(), 50);
+  }, [preDigSnapshot]);
+
   return (
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-zinc-950 text-zinc-100">
       <Toolbar
-        activePreset={activePreset}
-        onSelectPreset={(preset) => dispatch({ type: 'SELECT_PRESET', preset })}
         activeWireColor={activeWireColor}
         onSelectWireColor={setActiveWireColor}
         wireOpacity={wireOpacity}
@@ -596,12 +607,38 @@ export function App() {
         onOpenSlotConfig={() => setSlotModalOpen(true)}
         onExportJson={handleExportJson}
         onImportJson={handleImportJson}
+        onImportDigFiles={handleImportDigFiles}
         zoom={zoom}
         onZoomIn={() => boardRef.current?.zoomBy(1.15)}
         onZoomOut={() => boardRef.current?.zoomBy(1 / 1.15)}
         onFitToScreen={() => boardRef.current?.fitToScreen()}
         hasShort={state.snapshot.hasShort}
       />
+
+      {preDigSnapshot && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-sky-800/80 bg-sky-950/75 px-4 py-1.5 text-xs text-sky-100">
+          <span>
+            Zaimportowano schemat <span className="font-mono font-semibold">{preDigSnapshot.fileName}</span>.
+            Poprzednia konfiguracja slotów i kabli jest zapisana.
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleRestorePreDigImport}
+              className="rounded border border-sky-500/70 bg-sky-800/70 px-2.5 py-0.5 font-semibold text-white hover:bg-sky-700"
+            >
+              Cofnij import .dig
+            </button>
+            <button
+              type="button"
+              onClick={() => setPreDigSnapshot(null)}
+              className="text-sky-300 underline hover:text-white"
+            >
+              Ukryj
+            </button>
+          </div>
+        </div>
+      )}
 
       {importError && (
         <div className="flex items-center justify-between bg-red-950/90 px-4 py-1.5 text-xs text-red-200 border-b border-red-700">
@@ -619,11 +656,11 @@ export function App() {
       <Board
         ref={boardRef}
         slots={state.slots}
-        stationNumber={state.stationNumber}
         wires={state.wires}
         snapshot={state.snapshot}
         wireToNet={wireToNet}
         controls={state.controls}
+        auxControls={auxControls}
         activeWireColor={activeWireColor}
         wireOpacity={wireOpacity}
         deleteMode={deleteMode}
@@ -632,6 +669,33 @@ export function App() {
         onToggleSwitch={handleToggleSwitch}
         onSetButton={handleSetButton}
         onToggleClock={handleToggleClock}
+        onToggleDisplayBl={(slotId, section) => {
+          setAuxControls((prev) => {
+            const cur = prev.module15[slotId] ?? { segAlwaysOn: true, matAlwaysOn: true };
+            return {
+              ...prev,
+              module15: {
+                ...prev.module15,
+                [slotId]: {
+                  segAlwaysOn: section === 'seg' ? !cur.segAlwaysOn : cur.segAlwaysOn,
+                  matAlwaysOn: section === 'mat' ? !cur.matAlwaysOn : cur.matAlwaysOn,
+                },
+              },
+            };
+          });
+        }}
+        onToggleIndGhMode={(slotId) => {
+          setAuxControls((prev) => {
+            const cur = prev.module16[slotId] ?? { ghPulseMode: false };
+            return {
+              ...prev,
+              module16: {
+                ...prev.module16,
+                [slotId]: { ghPulseMode: !cur.ghPulseMode },
+              },
+            };
+          });
+        }}
         onAddWire={handleAddWire}
         onDeleteWire={handleDeleteWire}
       />
@@ -640,12 +704,30 @@ export function App() {
         <SlotConfigModal
           isOpen={slotModalOpen}
           slots={state.slots}
-          stationNumber={state.stationNumber}
           onClose={() => setSlotModalOpen(false)}
-          onApply={(nextSlots, nextStationNumber) => {
-            dispatch({ type: 'APPLY_SLOTS', slots: nextSlots, stationNumber: nextStationNumber });
+          onApply={(nextSlots) => {
+            dispatch({ type: 'APPLY_SLOTS', slots: nextSlots });
             setSlotModalOpen(false);
           }}
+        />
+      )}
+
+      {digModalOpen && (
+        <DigImportModal
+          isOpen={digModalOpen}
+          plan={digPlan}
+          parseError={digParseError}
+          selectedFileNames={digFiles.map((f) => f.name)}
+          autoLayout={digAutoLayout}
+          replaceWires={digReplaceWires}
+          onToggleAutoLayout={setDigAutoLayout}
+          onToggleReplaceWires={setDigReplaceWires}
+          onPickFiles={handleImportDigFiles}
+          onClose={() => {
+            setDigModalOpen(false);
+            setDigFiles([]);
+          }}
+          onApply={handleApplyDigImport}
         />
       )}
     </div>

@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { decodeKarnaughMatrix, decodeSevenSegment } from '../displayHelpers.ts';
+import {
+  decodeKarnaughMatrix,
+  decodeSevenSegment,
+  isModule15SectionActive,
+} from '../displayHelpers.ts';
 import { DEFAULT_STATION_2_SLOTS, makeJackId, makePinKey } from '../moduleSpecs.ts';
 import {
   createDefaultModule01Controls,
@@ -42,9 +46,9 @@ describe('SL-1 Digital Simulation Engine', () => {
     expect(snapshot.pinValues[makePinKey('top-1', 'G1_A')]).toBe(1);
     expect(snapshot.pinValues[makePinKey('top-1', 'G1_Y')]).toBe(0);
 
-    // Floating indicator A..H on module 16 (top-0) must be 0
-    expect(snapshot.pinValues[makePinKey('top-0', 'IND_A')]).toBe(0);
-    expect(snapshot.pinValues[makePinKey('top-0', 'IND_H')]).toBe(0);
+    // Floating indicator A..H on module 16 (top-0) follows TTL floating-1 rule (1 = red)
+    expect(snapshot.pinValues[makePinKey('top-0', 'IND_A')]).toBe(1);
+    expect(snapshot.pinValues[makePinKey('top-0', 'IND_H')]).toBe(1);
     expect(snapshot.pinValues[makePinKey('top-0', 'VCC')]).toBe(1);
     expect(snapshot.hasShort).toBe(false);
   });
@@ -417,5 +421,76 @@ describe('SL-1 Digital Simulation Engine', () => {
     const res = stepSimulation(slots, wires, controls, state);
     expect(res.snapshot.hitIterationLimit).toBe(true);
     expect(res.snapshot.hasShort).toBe(false);
+  });
+
+  it('evaluates 8-input NAND (04) and 8-input NOR (05) gates with TTL floating-1 rule', () => {
+    const controls = createDefaultModule01Controls();
+    const state = createInitialEngineState(slots);
+    // top-3 is Module 04 (NAND8), bot-6 is Module 05 (NOR8), bot-2 is Module 01
+
+    // Floating inputs (all 1): NAND8 -> 0, NOR8 -> 0
+    let res = stepSimulation(slots, [], controls, state);
+    expect(res.snapshot.pinValues[makePinKey('top-3', 'G1_Y')]).toBe(0);
+    expect(res.snapshot.pinValues[makePinKey('bot-6', 'G1_Y')]).toBe(0);
+
+    // Pull one NAND8 input (I7) to 0 via GND -> output becomes 1
+    const nandOneLow: Wire[] = [wirePins('n8-i7', 'bot-2', 'GND', 'top-3', 'G1_I7', 0, 0)];
+    res = stepSimulation(slots, nandOneLow, controls, state);
+    expect(res.snapshot.pinValues[makePinKey('top-3', 'G1_Y')]).toBe(1);
+
+    // Wire all 8 NAND8 inputs to X0: X0=1 -> Y=0, X0=0 -> Y=1
+    const nandAllX0: Wire[] = Array.from({ length: 8 }, (_, i) =>
+      wirePins(`n8-all-${i}`, 'bot-2', 'X0', 'top-3', `G1_I${i}`, i % 2, 0)
+    );
+    controls.switches.X0 = true;
+    res = stepSimulation(slots, nandAllX0, controls, state);
+    expect(res.snapshot.pinValues[makePinKey('top-3', 'G1_Y')]).toBe(0);
+    controls.switches.X0 = false;
+    res = stepSimulation(slots, nandAllX0, controls, state);
+    expect(res.snapshot.pinValues[makePinKey('top-3', 'G1_Y')]).toBe(1);
+
+    // Tie all 8 NOR8 inputs (I0..I7) to 0 log (using all 8 jacks of GND!) -> NOR8 output becomes 1
+    const norAllZero: Wire[] = Array.from({ length: 8 }, (_, i) =>
+      wirePins(`nor8-${i}`, 'bot-2', 'GND', 'bot-6', `G1_I${i}`, i, 0)
+    );
+    res = stepSimulation(slots, norAllZero, controls, state);
+    expect(res.snapshot.hasShort).toBe(false);
+    expect(res.snapshot.pinValues[makePinKey('bot-6', 'G1_Y')]).toBe(1);
+
+    // Drive just I7 of NOR8 with X1=1 (leaving I0..I6 at GND=0) -> NOR8 output becomes 0
+    controls.switches.X1 = true;
+    const norOneHigh: Wire[] = [
+      ...norAllZero.slice(0, 7),
+      wirePins('nor8-hi', 'bot-2', 'X1', 'bot-6', 'G1_I7', 0, 0),
+    ];
+    res = stepSimulation(slots, norOneHigh, controls, state);
+    expect(res.snapshot.pinValues[makePinKey('bot-6', 'G1_Y')]).toBe(0);
+  });
+
+  it('routes Module 01 CLK output separately from 8-jack GND rail and handles Module 15 BL blanking', () => {
+    const controls = createDefaultModule01Controls();
+    const state = createInitialEngineState(slots);
+
+    // Connect CLK jack #1 (rightmost of the 2 horizontal CLK jacks) to indicator A on top-0
+    const clkWires: Wire[] = [
+      wirePins('clk-a', 'bot-2', 'CLK', 'top-0', 'IND_A', 1, 0),
+      wirePins('bl-gnd', 'bot-2', 'GND', 'top-4', 'SEG_BL', 7, 0),
+    ];
+    controls.clockRunning = true;
+    controls.clockLevel = 0;
+    let res = stepSimulation(slots, clkWires, controls, state);
+    expect(res.snapshot.hasShort).toBe(false);
+    expect(res.snapshot.pinValues[makePinKey('top-0', 'IND_A')]).toBe(0);
+    expect(res.snapshot.pinValues[makePinKey('top-4', 'SEG_BL')]).toBe(0);
+
+    controls.clockLevel = 1;
+    res = stepSimulation(slots, clkWires, controls, res.nextRuntimeState);
+    expect(res.snapshot.pinValues[makePinKey('top-0', 'IND_A')]).toBe(1);
+
+    // Module 15 BL gating helper
+    expect(isModule15SectionActive(true, 0)).toBe(true);
+    expect(isModule15SectionActive(false, 0)).toBe(false);
+    expect(isModule15SectionActive(false, 1)).toBe(true);
+    expect(isModule15SectionActive(false, 'SHORT')).toBe(false);
   });
 });
